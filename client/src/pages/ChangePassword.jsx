@@ -158,8 +158,8 @@ const ChangePassword = () => {
                 </p>
 
                 {error && (
-                    <div className="alert alert--error mb-16">
-                        <AlertCircle size={18} style={{ marginRight: '8px' }} />
+                    <div className="alert alert--error mb-16" style={{ display: 'flex', alignItems: 'center' }}>
+                        <AlertCircle size={18} style={{ marginRight: '8px', flexShrink: 0 }} />
                         {error}
                     </div>
                 )}
@@ -191,8 +191,8 @@ const ChangePassword = () => {
                                     : 'We will email a 6-digit code to the email address saved on your staff account.'}
                             </p>
                             {otpInfo && (
-                                <div className="alert alert--success mb-16" style={{ fontSize: 13 }}>
-                                    <Mail size={16} style={{ marginRight: 8 }} />
+                                <div className="alert alert--success mb-16" style={{ fontSize: 13, display: 'flex', alignItems: 'center' }}>
+                                    <Mail size={16} style={{ marginRight: 8, flexShrink: 0 }} />
                                     {otpInfo}
                                 </div>
                             )}
