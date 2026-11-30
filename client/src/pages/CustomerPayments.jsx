@@ -1,5 +1,6 @@
 /* global jsPDF, autoTable */
 import React, { useEffect, useMemo, useState } from 'react';
+import { useBranches } from '../contexts/BranchContext';
 import { lazyWithRetry } from '../utils/errorUtils';
 import { useLocation } from 'react-router-dom';
 import {
@@ -94,6 +95,8 @@ const CustomerPayments = () => {
     methodAmounts: { Cash: 0, UPI: 0, Cheque: 0, 'Account Transfer': 0 },
   });
 
+  const { selectedBranchId } = useBranches();
+
   useEffect(() => {
     let draft = location.state;
     if (!draft) {
@@ -127,7 +130,9 @@ const CustomerPayments = () => {
         balance_amount: Number(targetDraft.balance_amount ?? amountToPrefill),
         total_amount: Number(targetDraft.total_amount ?? amountToPrefill),
         description: targetDraft.description || (targetDraft.job_number ? `Payment for Job #${targetDraft.job_number} - ${targetDraft.job_name || ''}` : prev.description),
-        job_id: effectiveJobId || prev.job_id
+        job_id: effectiveJobId || prev.job_id,
+        invoice_payment_id: targetDraft.invoice_payment_id || null,
+        branch_id: targetDraft.branch_id || prev.branch_id || null
       }));
       if (amountToPrefill > 0) {
         setPayment((prev) => ({
@@ -519,6 +524,8 @@ const CustomerPayments = () => {
         account_transfer_amount: transferAmount,
         order_lines: orderLines,
         job_ids: jobIdsToSend,
+        // Invoice's branch when paying an invoice, else the branch picked in the app, else the user's own
+        branch_id: formData.branch_id || selectedBranchId || user?.branch_id || null,
         type: 'Customer',
         auto_deliver: isWalkIn
       };

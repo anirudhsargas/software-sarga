@@ -1420,6 +1420,8 @@ export async function createPayment(paymentData) {
             book_type: paymentData.book_type || 'Offset',
             order_lines: paymentData.order_lines || [],
             job_ids: paymentData.job_ids || [],
+            invoice_payment_id: paymentData.invoice_payment_id || null,
+            branch_id: paymentData.branch_id || null,
             auto_deliver: paymentData.auto_deliver || false,
         });
 

@@ -280,7 +280,11 @@ const Invoices = () => {
         customer_id: invoice.customer_id,
         customer_name: invoice.customer_name,
         customer_mobile: invoice.customer_mobile,
-        amount: invoice.balance_amount
+        amount: invoice.balance_amount,
+        // Lets the server apply this payment to the invoice's own jobs (works for walk-in bills too)
+        invoice_payment_id: invoice.id,
+        branch_id: invoice.branch_id || null,
+        description: `Balance payment for ${invoice.invoice_number || `INV-${invoice.id}`}`
       }
     });
   };

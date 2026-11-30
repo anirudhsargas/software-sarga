@@ -36,6 +36,8 @@ const customerPaymentSchema = z.object({
         machine_id: z.coerce.number().optional().nullable()
     }).passthrough()).optional().default([]),
     job_ids: z.array(z.coerce.number()).optional().default([]),
+    // Paying the balance of an existing invoice: its jobs get the payment applied
+    invoice_payment_id: z.coerce.number().int().positive().optional().nullable(),
     auto_deliver: z.boolean().optional().default(false),
     coupon_code: z.string().optional().nullable(),
     book_type: z.string().optional().nullable(),

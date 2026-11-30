@@ -114,7 +114,7 @@ router.get('/customer-payments', authenticateToken, authorizeRoles('Admin', 'Acc
         const total = countRows && countRows[0] ? countRows[0].total : 0;
         
         const [rows] = await pool.query(
-            `SELECT cp.id, cp.customer_id, cp.customer_name, cp.customer_mobile, cp.bill_amount, cp.total_amount, cp.advance_paid, cp.balance_amount, cp.payment_method, cp.verification_status, cp.reference_number, cp.description, cp.payment_date, cp.created_at, cp.is_internal, cp.internal_department,
+            `SELECT cp.id, cp.branch_id, cp.customer_id, cp.customer_name, cp.customer_mobile, cp.bill_amount, cp.total_amount, cp.advance_paid, cp.balance_amount, cp.payment_method, cp.verification_status, cp.reference_number, cp.description, cp.payment_date, cp.created_at, cp.is_internal, cp.internal_department,
                     cp.net_amount, cp.sgst_amount, cp.cgst_amount, cp.discount_percent, cp.discount_amount, cp.order_lines,
                     i.invoice_number, it.status as invoice_status, it.due_date as invoice_due_date, it.notes as invoice_notes
              FROM sarga_customer_payments cp
@@ -165,6 +165,7 @@ router.post('/customer-payments', authenticateToken, authorizeRoles('Admin', 'Ac
         payment_date,
         order_lines,
         job_ids,
+        invoice_payment_id,
         auto_deliver,
         coupon_code,
         book_type,
@@ -268,8 +269,28 @@ router.post('/customer-payments', authenticateToken, authorizeRoles('Admin', 'Ac
             });
         }
 
-        const branchId = await resolveWriteBranch(req, req_branch_id, connection);
+        let branchId = await resolveWriteBranch(req, req_branch_id, connection);
         let resolvedCustomerId = customer_id || null;
+
+        // Balance payment for an existing invoice: apply it to that invoice's unpaid jobs, and
+        // inherit the invoice's branch/customer when the request didn't carry them (walk-in
+        // invoices have no customer id, so the payments page can't list their jobs itself).
+        let invoiceJobIds = [];
+        if (invoice_payment_id) {
+            const [[invoiceRow]] = await connection.query(
+                'SELECT id, branch_id, customer_id FROM sarga_customer_payments WHERE id = ?',
+                [invoice_payment_id]
+            );
+            if (invoiceRow) {
+                const [invJobs] = await connection.query(
+                    "SELECT id, branch_id FROM sarga_jobs WHERE payment_id = ? AND status != 'Cancelled'",
+                    [invoice_payment_id]
+                );
+                invoiceJobIds = invJobs.map(j => j.id);
+                if (!branchId) branchId = invoiceRow.branch_id || invJobs.find(j => j.branch_id)?.branch_id || null;
+                if (!resolvedCustomerId && invoiceRow.customer_id) resolvedCustomerId = invoiceRow.customer_id;
+            }
+        }
 
         console.time('[PMT-PERF] 2. Customer Lookup & Email Update');
         if (!resolvedCustomerId && customer_mobile) {
@@ -511,7 +532,7 @@ router.post('/customer-payments', authenticateToken, authorizeRoles('Admin', 'Ac
         const jobIdsFromLines = Array.isArray(order_lines)
             ? order_lines.map((line) => line?.job_id).filter(Boolean)
             : [];
-        const jobIds = Array.from(new Set([...(Array.isArray(job_ids) ? job_ids : []), ...jobIdsFromLines]));
+        const jobIds = Array.from(new Set([...(Array.isArray(job_ids) ? job_ids : []), ...jobIdsFromLines, ...invoiceJobIds]));
 
         if (jobIds.length > 0) {
             const [jobs] = await connection.query(
@@ -629,17 +650,32 @@ router.post('/customer-payments', authenticateToken, authorizeRoles('Admin', 'Ac
 
         // ─── Link jobs to this payment ───
         console.time('[PMT-PERF] 7. Link Jobs');
-        if (jobIds.length > 0) {
+        // Jobs of an invoice being paid off stay attached to that invoice (it's their bill);
+        // only other jobs are linked to this new payment.
+        const jobIdsToLink = jobIds.filter(id => !invoiceJobIds.includes(id));
+        if (jobIdsToLink.length > 0) {
             try {
                 await connection.query(
-                    `UPDATE sarga_jobs SET payment_id = ? WHERE id IN (${jobIds.map(() => '?').join(',')})`,
-                    [paymentId, ...jobIds]
+                    `UPDATE sarga_jobs SET payment_id = ? WHERE id IN (${jobIdsToLink.map(() => '?').join(',')})`,
+                    [paymentId, ...jobIdsToLink]
                 );
             } catch (linkErr) {
                 if (linkErr.code !== 'ER_BAD_FIELD_ERROR') console.error('[Payment] Link jobs error:', linkErr.message);
             }
         }
         console.timeEnd('[PMT-PERF] 7. Link Jobs');
+
+        // Keep the paid-off invoice's own balance in step with its jobs.
+        if (invoice_payment_id && invoiceJobIds.length > 0) {
+            await connection.query(
+                `UPDATE sarga_customer_payments
+                    SET balance_amount = (
+                        SELECT COALESCE(SUM(GREATEST(COALESCE(total_amount, 0) - COALESCE(advance_paid, 0), 0)), 0)
+                        FROM sarga_jobs WHERE payment_id = ? AND status != 'Cancelled')
+                  WHERE id = ?`,
+                [invoice_payment_id, invoice_payment_id]
+            );
+        }
 
         // ─── Generate gap-free invoice number (inside transaction for atomicity) ───
         console.time('[PMT-PERF] 8. Invoice Generation & Sequence');
