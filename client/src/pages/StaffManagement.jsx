@@ -1212,35 +1212,37 @@ const StaffSettingsModal = ({ staff, onClose, onUpdate }) => {
 
     return (
         <div className="modal-backdrop">
-            <div className="modal">
+            <div className="modal" style={{ width: '100%', maxWidth: 640 }}>
                 <div className="modal-header">
                     <h2 className="modal-title">Settings: {staff.name}</h2>
                     <button className="modal-close modal-close--static" onClick={onClose}><X size={22} /></button>
                 </div>
-                <p className="section-subtitle" style={{ margin: '0 24px 16px' }}>Configure permissions and preferences for this staff member.</p>
 
-                <div className="stack-md">
-                    <div>
-                        <h3 className="label" style={{ marginBottom: 12 }}>Sidebar Visibility</h3>
-                        <div className="grid grid--2 gap-sm">
-                            {sidebarOptions.map(opt => (
-                                <label key={opt.key} className="row gap-sm items-center" style={{ cursor: 'pointer', padding: '8px', border: '1px solid var(--border)', borderRadius: 8 }}>
-                                    <input
-                                        type="checkbox"
-                                        checked={!!settings.sidebar?.[opt.key]}
-                                        onChange={() => toggleSidebar(opt.key)}
-                                    />
-                                    <span style={{ fontSize: 14 }}>{opt.label}</span>
-                                </label>
-                            ))}
-                        </div>
+                <div className="modal-body" style={{ padding: '8px 24px 24px' }}>
+                    <p className="section-subtitle" style={{ margin: '0 0 20px' }}>Configure permissions and preferences for this staff member.</p>
+
+                    <h3 className="label" style={{ marginBottom: 12 }}>Sidebar Visibility</h3>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+                        {sidebarOptions.map(opt => (
+                            <label
+                                key={opt.key}
+                                className="row items-center"
+                                style={{ cursor: 'pointer', gap: 12, padding: '12px 16px', minHeight: 48, border: '1px solid var(--border)', borderRadius: 10, background: 'var(--surface)' }}
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={!!settings.sidebar?.[opt.key]}
+                                    onChange={() => toggleSidebar(opt.key)}
+                                    style={{ width: 16, height: 16, flexShrink: 0 }}
+                                />
+                                <span style={{ fontSize: 14, fontWeight: 500 }}>{opt.label}</span>
+                            </label>
+                        ))}
                     </div>
 
-                    <div style={{ marginTop: 24 }}>
-                        <button className="btn btn-primary btn--full" onClick={handleSave} disabled={loading}>
-                            {loading ? <Loader2 size={18} className="animate-spin" /> : 'Save Settings'}
-                        </button>
-                    </div>
+                    <button className="btn btn-primary btn--full" style={{ marginTop: 24 }} onClick={handleSave} disabled={loading}>
+                        {loading ? <Loader2 size={18} className="animate-spin" /> : 'Save Settings'}
+                    </button>
                 </div>
             </div>
         </div>
