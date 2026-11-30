@@ -476,34 +476,28 @@
   letter-spacing: 0.4px;
   white-space: nowrap;
 }
+/* Tinted background + coloured text + subtle border: readable in light and dark themes */
+.cd-status { border: 1px solid transparent; }
 .cd-status--pending {
-  background: var(--warning);
+  background: var(--warning-bg);
   color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 35%, transparent);
 }
-.cd-status--processing {
-  background: var(--primary);
-  color: var(--primary);
+.cd-status--processing,
+.cd-status--delivered {
+  background: var(--info-bg);
+  color: var(--info);
+  border-color: color-mix(in srgb, var(--info) 35%, transparent);
 }
 .cd-status--completed {
-  background: var(--muted-foreground);
+  background: var(--success-bg);
   color: var(--success);
-}
-.cd-status--delivered {
-  background: var(--primary);
-  color: var(--primary);
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
 }
 .cd-status--cancelled {
-  background: var(--destructive);
+  background: var(--error-bg);
   color: var(--error);
-}
-
-.dark .cd-status--processing {
-  background: var(--primary);
-  color: var(--muted-foreground);
-}
-.dark .cd-status--delivered {
-  background: var(--primary);
-  color: var(--border);
+  border-color: color-mix(in srgb, var(--error) 35%, transparent);
 }
 
 /* ── Order Details (expanded) ── */
@@ -544,9 +538,10 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-.cd-pay-status--paid { background: var(--muted-foreground); color: var(--success); }
-.cd-pay-status--partial { background: var(--warning); color: var(--warning); }
-.cd-pay-status--unpaid { background: var(--destructive); color: var(--error); }
+.cd-pay-status { align-self: flex-start; border: 1px solid transparent; }
+.cd-pay-status--paid { background: var(--success-bg); color: var(--success); border-color: color-mix(in srgb, var(--success) 35%, transparent); }
+.cd-pay-status--partial { background: var(--warning-bg); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
+.cd-pay-status--unpaid { background: var(--error-bg); color: var(--error); border-color: color-mix(in srgb, var(--error) 35%, transparent); }
 
 .cd-assignment-list {
   display: flex;
