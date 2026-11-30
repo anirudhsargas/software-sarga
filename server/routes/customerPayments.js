@@ -769,7 +769,7 @@ router.post('/customer-payments', authenticateToken, authorizeRoles('Admin', 'Ac
         console.log(`[PMT-PERF] Finished POST /customer-payments in ${Date.now() - startTotalTime}ms`);
 
         // Auto-send the invoice to the customer's email (fire-and-forget) if available
-        if (invoiceNumber && !isInternal) {
+        if (invoiceNumber && !isInternal && !req.body.skip_auto_email) {
             const { sendInvoiceEmail } = require('../services/invoiceEmailService');
             sendInvoiceEmail(paymentId, req_customer_email).catch((e) => console.error('[InvoiceEmail] Auto-send error:', e?.message || e));
         }

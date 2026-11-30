@@ -14,7 +14,18 @@ const { sendEmail } = require('../utils/mailer');
 router.post('/invoices/:paymentId/send-email', authenticateToken, async (req, res) => {
     try {
         const { paymentId } = req.params;
-        const { email, subject, message } = req.body;
+        const { email, subject, message, pdf_base64, pdf_filename } = req.body;
+
+        // Optional invoice PDF (generated in the browser with the same layout as the printed invoice)
+        let pdfAttachment = null;
+        if (pdf_base64) {
+            const buf = Buffer.from(String(pdf_base64).replace(/^data:application\/pdf[^,]*,/, ''), 'base64');
+            if (buf.subarray(0, 5).toString() !== '%PDF-') {
+                return res.status(400).json({ message: 'Invalid invoice PDF attachment.' });
+            }
+            const safeName = String(pdf_filename || `Invoice_${paymentId}.pdf`).replace(/[^\w.\-]/g, '_');
+            pdfAttachment = { filename: safeName.endsWith('.pdf') ? safeName : `${safeName}.pdf`, content: buf, contentType: 'application/pdf' };
+        }
 
         let [[payment]] = await pool.query(
             `SELECT cp.*, 
@@ -167,7 +178,8 @@ router.post('/invoices/:paymentId/send-email', authenticateToken, async (req, re
             from: `"${companyName}" <${process.env.EMAIL_FROM || process.env.SMTP_USER || process.env.GMAIL_USER || process.env.EMAIL_USER || 'sargabilldesk@gmail.com'}>`,
             subject: invoiceSubject,
             text: invoiceMessage,
-            html: htmlBody
+            html: htmlBody,
+            attachments: pdfAttachment ? [pdfAttachment] : []
         });
 
         // Track send in invoice_tracking

@@ -39,6 +39,8 @@ const customerPaymentSchema = z.object({
     // Paying the balance of an existing invoice: its jobs get the payment applied
     invoice_payment_id: z.coerce.number().int().positive().optional().nullable(),
     auto_deliver: z.boolean().optional().default(false),
+    // The client emails the invoice itself (with the PDF attached), so skip the server's PDF-less auto-email
+    skip_auto_email: z.boolean().optional().default(false),
     coupon_code: z.string().optional().nullable(),
     book_type: z.string().optional().nullable(),
     payment_target_book: z.string().optional().nullable(),

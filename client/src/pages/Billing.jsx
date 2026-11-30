@@ -27,6 +27,29 @@ const ScannerModal = lazyWithRetry(() => import('../components/ScannerModal'));
 
 const serverToday = () => new Date().toISOString().split('T')[0];
 
+// Email the invoice to the customer with the invoice PDF (same layout as the printed bill) attached.
+// If the PDF can't be generated the email still goes out, just without the attachment.
+const emailInvoiceWithPdf = async (bill, email) => {
+  const invoiceNo = bill.invoiceNumber || bill.paymentId;
+  let pdf_base64;
+  let pdf_filename;
+  try {
+    const { generateInvoicePDF } = await import('../utils/invoicePdf');
+    const doc = await generateInvoicePDF(bill);
+    pdf_base64 = doc.output('datauristring').split(',')[1];
+    pdf_filename = `Invoice_${invoiceNo}_${(bill.customer?.name || 'Customer').replace(/\s+/g, '_')}.pdf`;
+  } catch (e) {
+    console.error('Invoice PDF generation for email failed:', e);
+  }
+  await api.post(`/invoices/${bill.paymentId}/send-email`, {
+    email,
+    subject: `Invoice #${invoiceNo} from Sarga Offset`,
+    message: `Dear ${bill.customer?.name || 'Customer'},\n\nPlease find your invoice attached.\n\nThank you for your business!`,
+    pdf_base64,
+    pdf_filename
+  });
+};
+
 const WhatsAppIcon = (props) => (
   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" {...props}>
     <path d="M12.012 2c-5.506 0-9.988 4.482-9.988 9.988 0 1.76.459 3.473 1.33 4.985L2 22l5.163-1.355C8.618 21.493 10.287 22 12.01 22c5.507 0 9.988-4.482 9.988-9.988C22 6.482 17.519 2 12.012 2zm-.008 18.232c-1.577 0-3.123-.423-4.475-1.222l-.32-.19-3.328.873.889-3.245-.208-.332c-.878-1.4-1.341-3.018-1.341-4.68 0-4.808 3.911-8.718 8.72-8.718 2.285 0 4.433.89 6.05 2.508a8.508 8.508 0 0 1 2.51 6.06c-.004 4.81-3.914 8.72-8.722 8.72zm4.783-6.543c-.262-.13-1.554-.767-1.794-.853-.24-.087-.414-.13-.588.13-.174.26-.675.852-.828 1.026-.153.173-.306.195-.568.065-.262-.13-1.107-.408-2.109-1.3c-.78-.695-1.306-1.555-1.46-1.815-.153-.26-.016-.4.115-.53.118-.117.262-.304.393-.456.13-.152.174-.26.262-.433.087-.174.043-.325-.022-.456-.065-.13-.588-1.417-.806-1.942-.213-.512-.426-.442-.588-.45l-.5-.008c-.174 0-.457.065-.696.325-.24.26-.914.89-.914 2.17s.935 2.516 1.066 2.69c.13.174 1.84 2.81 4.46 3.94 1.05.452 1.865.73 2.505.932.66.21 1.26.182 1.737.11.53-.08 1.554-.635 1.774-1.214.22-.58.22-1.077.153-1.214-.067-.137-.24-.22-.502-.35z" />
@@ -1311,6 +1334,8 @@ const Billing = () => {
         is_internal: 0,
         order_lines: orderLines.map(l => ({ ...l, matter_file: undefined, matter_preview: undefined, _product: undefined, id: Number(l.product_id) || null })),
         auto_deliver: isWalkIn,
+        // This page emails the invoice itself with the PDF attached (see below)
+        skip_auto_email: true,
         branch_id: selectedBranchId,
       };
       // Keep one entry per order line (null when no file) so files stay aligned with the jobs created for each line.
@@ -1387,6 +1412,17 @@ const Billing = () => {
         description: payment.description || ''
       };
       setLastBillData(lastBill);
+
+      // Auto-email the invoice PDF to the customer when they have an email on file
+      const autoEmail = (form.email || existingCustomer?.email || '').trim();
+      if (autoEmail && lastBill.paymentId && !lastBill.isLocalOnly) {
+        emailInvoiceWithPdf(lastBill, autoEmail)
+          .then(() => toast.success(`Invoice emailed to ${autoEmail}`))
+          .catch(err => {
+            console.error('Auto invoice email failed:', err);
+            toast.error(`Invoice saved, but emailing ${autoEmail} failed: ${err?.response?.data?.message || err.message}`);
+          });
+      }
       setLastOrderCustomerType(form.type);
       const autoDeliver = isWalkIn;
       setLastOrderAutoDelivered(autoDeliver);
@@ -1595,11 +1631,7 @@ const Billing = () => {
     }
     setSendingEmail(true);
     try {
-      await api.post(`/invoices/${paymentId}/send-email`, {
-        email: targetEmail,
-        subject: `Invoice #${lastBillData.invoiceNumber || paymentId} from Sarga Offset`,
-        message: `Dear ${lastBillData.customer?.name || 'Customer'},\n\nPlease find your invoice details below.\n\nThank you for your business!`
-      });
+      await emailInvoiceWithPdf(lastBillData, targetEmail);
       toast.success(`Invoice sent to ${targetEmail} successfully!`);
       setShowEmailInput(false);
     } catch (err) {

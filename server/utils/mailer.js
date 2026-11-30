@@ -127,12 +127,9 @@ async function sendEmail({ to, subject, html, text, from, replyTo, attachments }
         subject: subject || 'Notification from Sarga Offset',
         text: plainTextBody,
         html: htmlBody,
-        attachments: attachments || [],
-        headers: {
-            'X-Mailer': 'Sarga ERP Notification System',
-            'X-Auto-Response-Suppress': 'OOF, AutoReply',
-            'X-Report-Abuse-To': emailFrom
-        }
+        attachments: attachments || []
+        // No custom X-Mailer / X-Auto-Response-Suppress / X-Report-Abuse-To headers:
+        // they mark the message as bulk/automated mail and push Gmail toward the Spam folder.
     };
 
     let info;

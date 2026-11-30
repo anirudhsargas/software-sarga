@@ -1279,6 +1279,7 @@ export async function createBill(billData, matterFiles = []) {
             order_lines: lines,
             job_ids: createdJobs.map(j => j.id),
             auto_deliver: billData.auto_deliver || billData.autoDeliver || false,
+            skip_auto_email: Boolean(billData.skip_auto_email),
             is_internal: billData.is_internal || 0,
             internal_department: billData.internal_department || null,
             branch_id: billData.branch_id || billData.branchId || null,
