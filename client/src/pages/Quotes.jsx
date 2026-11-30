@@ -30,7 +30,8 @@ const emptyForm = () => ({
     customer_id: '', customer_name: '', customer_mobile: '', customer_email: '',
     customer_address: '', customer_gst: '', customer_type: 'Walk-in', date: new Date().toISOString().slice(0, 10),
     valid_until: '', notes: '', discount_percent: 0, tax_rate: 18,
-    items: [{ item_name: '', description: '', quantity: 1, unit_price: 0, total: 0, book_type: 'Offset', customPaperRate: 0, is_double_side: false, applied_extras: [] }]
+    // Start empty: rows are added only via "Add to Quote" (product picker) or "Add Item"
+    items: []
 });
 
 // Memoized Quote Card Component
@@ -949,8 +950,13 @@ export default function Quotes() {
                                         </div>
                                     </div>
 
+                                    {form.items.length === 0 && (
+                                        <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13, border: '1px dashed var(--border)', borderRadius: 8 }}>
+                                            No items yet — pick a product and click "Add to Quote", or use "Add Item".
+                                        </div>
+                                    )}
                                     {form.items.map((item, i) => (
-                                        <QuoteItemRow 
+                                        <QuoteItemRow
                                             key={i} 
                                             item={item} 
                                             index={i} 

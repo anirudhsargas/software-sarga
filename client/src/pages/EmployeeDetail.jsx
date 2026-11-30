@@ -640,6 +640,8 @@ const EmployeeDetail = () => {
                     </div>
                 )}
 
+                {/* Work History / Attendance & Salary are hidden while editing the staff details */}
+                {!editMode && (<>
                 <div className="employee-detail__tabs">
                     <button
                         onClick={() => setActiveTab('work')}
@@ -1321,6 +1323,7 @@ const EmployeeDetail = () => {
                         </div>
                     )}
                 </div>
+                </>)}
             </div>
 
             {showPaySalaryModal && (
