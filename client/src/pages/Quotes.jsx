@@ -483,13 +483,16 @@ export default function Quotes() {
 
     const handleSave = async () => {
         if (!form.customer_name) return toast.error('Customer name is required');
-        if (!form.items.length || !form.items[0].item_name) return toast.error('At least one item is required');
+        // Drop blank rows (e.g. the empty starter row left above items added from the product picker)
+        const items = form.items.filter(it => String(it.item_name || '').trim());
+        if (!items.length) return toast.error('At least one item is required');
+        const payload = { ...form, items };
         try {
             if (editing) {
-                await api.put(`/quotes/${editing}`, form);
+                await api.put(`/quotes/${editing}`, payload);
                 toast.success('Quote updated');
             } else {
-                await api.post('/quotes', form);
+                await api.post('/quotes', payload);
                 toast.success('Quote created');
             }
             setShowForm(false); setEditing(null); setForm(emptyForm()); fetchQuotes();

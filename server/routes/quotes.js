@@ -79,7 +79,7 @@ router.post('/quotes', authenticateToken, async (req, res) => {
         const total = after_discount + tax_amount;
 
         const [result] = await conn.query(
-            `INSERT INTO sarga_quotes (quote_number, customer_id, customer_name, customer_phone, customer_email, customer_address, customer_gst,
+            `INSERT INTO sarga_quotes (quote_number, customer_id, customer_name, customer_mobile, customer_email, customer_address, customer_gst,
              date, valid_until, notes, subtotal, discount_percent, discount_amount, tax_rate, tax_amount, total, branch_id, created_by)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
             [quote_number, customer_id || null, customer_name, customer_mobile, customer_email, customer_address, customer_gst,
