@@ -21,8 +21,10 @@ import EmptyState from '../components/EmptyState';
 import './Customers.css';
 import PageContainer from '../components/ui/PageContainer';
 
-const CUSTOMER_TYPES = ['Retail', 'Offset', 'Walk-in'];
-const ADD_CUSTOMER_TYPES = ['Retail', 'Offset', 'Walk-in'];
+// Saved customers are Retail or Offset only (walk-in sales don't need a customer record)
+const CUSTOMER_TYPES = ['Retail', 'Offset'];
+const ADD_CUSTOMER_TYPES = ['Retail', 'Offset'];
+const normalizeCustomerType = (t) => (CUSTOMER_TYPES.includes(t) ? t : 'Retail');
 const ADMIN_ROLES = ['admin', 'super_admin'];
 
 const Customers = () => {
@@ -337,7 +339,7 @@ const Customers = () => {
                 name: customer.name,
                 mobile: customer.mobile.replace(/^\+\d+/, ''),
                 countryCode: customer.mobile.startsWith('+') ? customer.mobile.slice(0, customer.mobile.length - 10) : '+91',
-                type: customer.type || 'Walk-in',
+                type: normalizeCustomerType(customer.type),
                 email: customer.email || '',
             }));
         } else if (showEditModal && selectedCustomer) {
@@ -415,9 +417,10 @@ const Customers = () => {
         setLoading(true);
         // Optimistic UI Update
         const prevCustomers = [...customers];
-        setCustomers(prev => prev.map(c => c.id === selectedCustomer.id ? { ...c, ...selectedCustomer } : c));
+        const toSave = { ...selectedCustomer, type: normalizeCustomerType(selectedCustomer.type) };
+        setCustomers(prev => prev.map(c => c.id === toSave.id ? { ...c, ...toSave } : c));
         try {
-            await localDb.createCustomer(selectedCustomer); // createCustomer handles upsert
+            await localDb.createCustomer(toSave); // createCustomer handles upsert
             closeEditModal(true);
             setSelectedCustomer(null);
             toast.success('Customer updated successfully');
@@ -834,7 +837,7 @@ const Customers = () => {
                                         <div className="autocomplete-item__meta">
                                             <span>{c.mobile ? formatForDisplay(c.mobile) : '—'}</span>
                                             <span className={`customer-type-badge customer-type-badge--${(c.type || 'walk-in').toLowerCase().replace(' ', '-')}`}>
-                                                {c.type || 'Walk-in'}
+                                                {c.type || 'Retail'}
                                             </span>
                                         </div>
                                     </div>
@@ -1098,9 +1101,18 @@ const Customers = () => {
                                 {/* Customer Info */}
                                 {visibleColumns.customer && (
                                     <div className="customer-info" onClick={e => e.stopPropagation()}>
-                                        <span className="customer-name" title={c.name}>{c.name}</span>
+                                        <span
+                                            className="customer-name customer-name--link"
+                                            title={`Open ${c.name}`}
+                                            role="link"
+                                            tabIndex={0}
+                                            onClick={() => navigate(`/dashboard/customers/${c.id}`)}
+                                            onKeyDown={e => { if (e.key === 'Enter') navigate(`/dashboard/customers/${c.id}`); }}
+                                        >
+                                            {c.name}
+                                        </span>
                                         <span className={`customer-type-badge customer-type-badge--${(c.type || 'walk-in').toLowerCase().replace(' ', '-')}`}>
-                                            {c.type || 'Walk-in'}
+                                            {c.type || 'Retail'}
                                         </span>
                                     </div>
                                 )}
@@ -1492,7 +1504,7 @@ const Customers = () => {
                                     name="editCustomerType"
                                     className="input-field select-field"
                                     style={{ width: '100%', height: 44 }}
-                                    value={selectedCustomer.type}
+                                    value={normalizeCustomerType(selectedCustomer.type)}
                                     onChange={(e) => updateSelectedCustomer({ type: e.target.value })}
                                 >
                                     {CUSTOMER_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
