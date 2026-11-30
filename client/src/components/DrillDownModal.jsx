@@ -81,7 +81,11 @@ const PAYMENT_MODE_ICONS = {
   'Account Transfer': <FileText size={14} />,
 };
 
-const fmt = (v) => (typeof v === 'number' ? formatCurrency(v, true) : v ?? '—');
+const fmt = (v) => {
+  if (v === null || v === undefined || v === '') return '—';
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? formatCurrency(n, true) : v;
+};
 const fmtNum = (v) => (typeof v === 'number' ? v.toLocaleString() : v ?? '—');
 const formatDate = (d) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
@@ -198,6 +202,18 @@ const DetailRow = ({ record, metric, config, onClose }) => {
           <div className="drilldown-expanded__grid">
             {metric === 'todays_collection' && (
               <>
+                <div className="drilldown-expanded__item">
+                  <span className="drilldown-expanded__label">Bill Amount</span>
+                  <span className="drilldown-expanded__value">{fmt(record.bill_amount)}</span>
+                </div>
+                <div className="drilldown-expanded__item">
+                  <span className="drilldown-expanded__label">Paid Now</span>
+                  <span className="drilldown-expanded__value">{fmt(record.amount)}</span>
+                </div>
+                <div className="drilldown-expanded__item">
+                  <span className="drilldown-expanded__label">Balance</span>
+                  <span className="drilldown-expanded__value drilldown-expanded__value--balance">{fmt(record.balance_amount)}</span>
+                </div>
                 <div className="drilldown-expanded__item">
                   <span className="drilldown-expanded__label">Cash</span>
                   <span className="drilldown-expanded__value">{fmt(record.cash_amount)}</span>

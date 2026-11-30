@@ -541,8 +541,9 @@
 }
 
 /* ── Modal ── */
-.inv-modal {
-  max-width: 780px;
+.inv-modal,
+.modal.modal--large.inv-modal {
+  max-width: 900px;
   background: var(--surface);
   border: 1px solid var(--border-subtle);
   border-radius: 20px;
@@ -760,22 +761,41 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-16);
-  padding: var(--space-16) var(--space-24);
+  flex-wrap: nowrap;
+  gap: var(--space-8);
+  padding: var(--space-14, 14px) var(--space-20);
   border-top: 1px solid var(--border);
   background: var(--surface-2);
 }
 
-.inv-modal__footer-left {
+/* All footer actions on a single line: compact buttons that don't wrap their text */
+.inv-modal .modal-footer .btn {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.inv-modal__footer-left,
+.inv-modal__footer-right {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: var(--space-8);
 }
 
 .inv-modal__footer-right {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
+  margin-left: auto;
+}
+
+/* Only on narrow screens let the actions wrap */
+@media (max-width: 900px) {
+  .inv-modal .modal-footer,
+  .inv-modal__footer-left,
+  .inv-modal__footer-right {
+    flex-wrap: wrap;
+  }
 }
 
 /* ── Responsive ── */

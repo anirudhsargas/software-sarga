@@ -1377,6 +1377,8 @@ const Billing = () => {
       const lastBill = {
         customerId,
         paymentId: result?.payment?.id || result?.id || null,
+        // Saved only on this device (server unreachable) — the ID is temporary until it syncs.
+        isLocalOnly: Boolean(result?.payment?.local),
         invoiceNumber: result?.payment?.invoice_number || result?.bill?.invoice_number || result?.invoice_number || `INV-${result?.payment?.id || result?.bill?.id || result?.id || Date.now()}`,
         invoiceDate: result?.bill?.created_at || result?.created_at || new Date().toISOString(),
         customer: { name: form.name, mobile: form.mobile, email: form.email, address: form.address, gst: form.gst, type: form.type },
@@ -1580,6 +1582,10 @@ const Billing = () => {
     const targetEmail = (email || emailAddress || lastBillData?.customer?.email || '').trim();
     if (!paymentId) {
       toast.error('Cannot send email: missing invoice ID');
+      return;
+    }
+    if (lastBillData?.isLocalOnly) {
+      toast.error('This bill is saved offline and not synced to the server yet. Send the email from Invoices once it syncs.');
       return;
     }
     if (!targetEmail) {

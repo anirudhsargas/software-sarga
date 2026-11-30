@@ -1,6 +1,13 @@
 .drilldown-modal__body {
-  padding: 0;
+  padding: var(--space-12) var(--space-20) var(--space-20);
   min-height: 200px;
+}
+
+.drilldown-table,
+.drilldown-loading {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
 }
 
 .drilldown-table-header {
@@ -258,6 +265,10 @@
 }
 
 @media (max-width: 768px) {
+  .drilldown-modal__body {
+    padding: var(--space-8) var(--space-12) var(--space-12);
+  }
+
   .drilldown-table-header,
   .drilldown-row {
     grid-template-columns: 1.5fr 1fr 0.8fr 0.8fr;

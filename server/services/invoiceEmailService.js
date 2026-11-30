@@ -144,7 +144,7 @@ async function sendInvoiceEmail(paymentId, overrideEmail) {
             // Fallback lookup from sarga_invoices table
             const [[inv]] = await pool.query(
                 `SELECT si.id, si.invoice_number, si.total_amount, si.created_at AS payment_date,
-                        si.payment_status AS verification_status, c.name AS customer_name, c.email AS customer_email_db
+                        si.status AS verification_status, c.name AS customer_name, c.email AS customer_email_db
                  FROM sarga_invoices si
                  LEFT JOIN sarga_customers c ON c.id = si.customer_id
                  WHERE si.id = ? OR si.invoice_number = ?`,

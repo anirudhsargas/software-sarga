@@ -30,7 +30,7 @@ router.post('/invoices/:paymentId/send-email', authenticateToken, async (req, re
             // Fallback lookup from sarga_invoices table
             const [[inv]] = await pool.query(
                 `SELECT si.id, si.invoice_number, si.total_amount, si.created_at AS payment_date,
-                        si.payment_status AS verification_status, c.name AS customer_name, c.email AS customer_email_db
+                        si.status AS verification_status, c.name AS customer_name, c.email AS customer_email_db
                  FROM sarga_invoices si
                  LEFT JOIN sarga_customers c ON c.id = si.customer_id
                  WHERE si.id = ? OR si.invoice_number = ?`, [paymentId, paymentId]
@@ -315,7 +315,8 @@ router.put('/invoice-tracking/:paymentId', authenticateToken, async (req, res) =
         await pool.query(
             `INSERT INTO sarga_invoice_tracking (payment_id, status, due_date, notes, paid_at)
              VALUES (?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE status=VALUES(status), due_date=VALUES(due_date), notes=VALUES(notes), paid_at=VALUES(paid_at)`,
+             ON DUPLICATE KEY UPDATE status=VALUES(status), due_date=VALUES(due_date), notes=VALUES(notes),
+                 paid_at = IF(VALUES(status) = 'paid', COALESCE(paid_at, VALUES(paid_at)), NULL)`,
             [req.params.paymentId, status, due_date || null, notes || null, paid_at]
         );
         res.json({ message: 'Invoice status updated' });

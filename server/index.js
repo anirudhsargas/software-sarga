@@ -505,7 +505,6 @@ registerRoute('backup', '/api', () => require('./routes/backup'));
 const sheetsBackupRoutes = registerRoute('sheetsBackup', '/api/backup', () => require('./routes/sheetsBackup'));
 
 // AI Features Routes
-registerRoute('aiMonitoring', '/api/ai/monitoring', () => require('./routes/aiMonitoring'));
 registerRoute('aiSearch', '/api/ai', () => require('./routes/aiSearch'));
 registerRoute('designCheck', '/api/ai', () => require('./routes/designCheck'));
 registerRoute('paperLayout', '/api/ai/paper-layout', () => require('./routes/paperLayout'));

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Loader2, Building2, TrendingUp, Wallet, IndianRupee, AlertTriangle, Users, Package, ClipboardList, BarChart3, ArrowUpRight, ArrowDownRight, Brain, Sparkles, ShieldAlert, ShoppingCart, Activity, Printer, UserCheck, RefreshCw, Plus } from 'lucide-react';
 
 import api from '../services/api';
+import auth from '../services/auth';
 import { formatCurrency as formatCurrencyShared } from '../constants';
 import { useBranches } from '../contexts/BranchContext';
 import LazyViewport from '../components/LazyViewport';
@@ -13,6 +14,8 @@ import { lazyWithRetry } from '../utils/errorUtils';
 
 import BranchSelect from '../components/ui/BranchSelect';
 import PageContainer from '../components/ui/PageContainer';
+
+const EMPTY_BRANCH_STATS = { sales_today: 0, collected_today: 0, expenses_today: 0, outstanding: 0, orders_today: 0 };
 
 // Cache variable outside component for immediate render on revisit
 let cachedStats = null;
@@ -96,6 +99,24 @@ const Summary = () => {
       window.removeEventListener('paymentRecorded', handler);
     };
   }, [selectedBranchId, fetchStats]);
+
+  // Per-branch breakdown shown under the combined totals when "All Branches" is selected.
+  // Only Admin/Accountant can query other branches; the server pins other roles to their own branch.
+  const [branchStats, setBranchStats] = useState(null);
+  const canSeeAllBranches = ['Admin', 'Accountant'].includes(auth.getUser()?.role);
+  const showBranchBreakdown = !selectedBranchId && canSeeAllBranches && branches.length > 1;
+
+  // Waits for the main stats to load first, then makes ONE light request for all branches
+  // (firing the full dashboard query per branch overloaded the DB pool and broke "All Branches").
+  const mainStatsLoaded = Boolean(stats);
+  useEffect(() => {
+    if (!showBranchBreakdown || !mainStatsLoaded) return;
+    const controller = new AbortController();
+    api.get('/stats/dashboard/branches', { signal: controller.signal, timeout: 15000 })
+      .then(res => { if (!controller.signal.aborted) setBranchStats(res?.data || {}); })
+      .catch(() => { if (!controller.signal.aborted) setBranchStats({}); });
+    return () => controller.abort();
+  }, [showBranchBreakdown, mainStatsLoaded]);
 
   const handleRetry = useCallback(() => {
     const controller = new AbortController();
@@ -251,6 +272,31 @@ const Summary = () => {
             <KpiCard title="Outstanding" value={fmt(stats?.jobs?.total_balance)} subtitle="Click for details" icon={AlertTriangle} color='var(--warning)' onClick={() => setDrilldownMetric('pending_amount')} />
           </div>
 
+          {/* Per-branch breakdown (All Branches only) */}
+          {showBranchBreakdown && (
+            <div className="summary-branch-breakdown">
+              {branches.map(b => {
+                const s = branchStats ? (branchStats[b.id] || EMPTY_BRANCH_STATS) : null;
+                return (
+                  <button key={b.id} type="button" className="summary-branch-card" onClick={() => selectBranch(String(b.id))} title={`View ${b.name}`}>
+                    <div className="summary-branch-card__header">
+                      <Building2 size={16} />
+                      <span>{b.name}</span>
+                      {!s && <Loader2 size={14} className="animate-spin" />}
+                    </div>
+                    <div className="summary-branch-card__stats">
+                      <div><span>Sales</span><strong>{fmt(s?.sales_today)}</strong></div>
+                      <div><span>Collections</span><strong>{fmt(s?.collected_today)}</strong></div>
+                      <div><span>Expenses</span><strong>{fmt(s?.expenses_today)}</strong></div>
+                      <div><span>Outstanding</span><strong>{fmt(s?.outstanding)}</strong></div>
+                      <div><span>Orders</span><strong>{fmtNum(s?.orders_today)}</strong></div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* ROW 2: Secondary KPIs */}
           <div className="kpi-grid">
             <KpiCard title="Orders Today" value={`${fmtNum(stats?.jobs?.new_today)} / ${fmtNum(stats?.jobs?.completed_today)}`} subtitle="New / Completed" icon={ClipboardList} onClick={() => setDrilldownMetric('todays_jobs')} />
@@ -259,17 +305,6 @@ const Summary = () => {
             <KpiCard title="Urgent / Overdue" value={`${fmtNum(stats?.jobs?.urgent_today)} / ${fmtNum(stats?.jobs?.overdue)}`} subtitle="Needs attention" icon={ShieldAlert} color='var(--destructive)' onClick={() => setDrilldownMetric('urgent_overdue_jobs')} />
           </div>
 
-
-          {/* Fraud Alert Banner */}
-          {stats?.monitoring_stats?.active_alerts > 0 && (
-            <div className="alert-banner alert-banner--error">
-              <ShieldAlert size={20} />
-              <div className="alert-banner__content">
-                <strong>{stats.monitoring_stats.active_alerts} active fraud alerts</strong> — requires immediate attention
-              </div>
-              <button className="btn btn-sm btn-danger" onClick={() => navigate('/dashboard/ai-monitoring')}>Review</button>
-            </div>
-          )}
 
           {/* ROW 3: Charts + Work Status */}
           <div className="summary-grid-2col">
@@ -280,18 +315,12 @@ const Summary = () => {
               </div>
               {stats?.sales ? (
                 <div className="data-list">
-                  {[
-                    { label: 'Offset Printing', value: stats.sales.offset },
-                    { label: 'Digital Printing', value: stats.sales.digital },
-                    { label: 'Photocopy', value: stats.sales.photocopy },
-                    { label: 'Mementos', value: stats.sales.mementos },
-                    { label: 'Photo Frames', value: stats.sales.frames },
-                    { label: 'ID Cards', value: stats.sales.id_cards },
-                    { label: 'Binding & Lamination', value: stats.sales.binding },
-                  ].map(item => (
-                    <div key={item.label} className="data-list__row">
-                      <span>{item.label}</span>
-                      <span className="data-list__value">{fmt(item.value)}</span>
+                  {(stats.sales.by_category || []).length === 0 ? (
+                    <div className="data-list__row muted"><span>No sales this month yet</span></div>
+                  ) : stats.sales.by_category.map(item => (
+                    <div key={item.name} className="data-list__row">
+                      <span>{item.name} <span className="text-xs muted">({fmtNum(item.jobs)})</span></span>
+                      <span className="data-list__value">{fmt(item.total)}</span>
                     </div>
                   ))}
                   <div className="data-list__total">

@@ -30,6 +30,17 @@ const STATUS_CONFIG = {
   on_hold: { class: 'badge--warning', label: 'On Hold' }
 };
 
+// Saved tracking status wins; otherwise derive it from the bill's payment state
+// so a fully paid bill doesn't show up as "Draft".
+const getInvoiceStatus = (inv) => {
+  if (inv?.invoice_status) return inv.invoice_status;
+  const balance = Number(inv?.balance_amount) || 0;
+  const paid = Number(inv?.advance_paid) || 0;
+  if (balance <= 0) return 'paid';
+  if (paid > 0) return 'partially_paid';
+  return 'pending';
+};
+
 const Invoices = () => {
   useSEO('Invoices');
   const { t } = useTranslation();
@@ -234,10 +245,10 @@ const Invoices = () => {
 
   const openInvoiceDetails = (invoice) => {
     setSelectedInvoice(invoice);
-    setStatusInput(invoice.invoice_status || 'draft');
+    setStatusInput(getInvoiceStatus(invoice));
     const rawDate = invoice.invoice_due_date || '';
     setDueDateInput(rawDate ? new Date(rawDate).toISOString().split('T')[0] : '');
-    setNotesInput(invoice.description || '');
+    setNotesInput(invoice.invoice_notes || '');
     setShowDetailsModal(true);
   };
 
@@ -488,7 +499,7 @@ const Invoices = () => {
                 <tbody>
                   {invoices.map((inv) => {
                     const isDue = Number(inv.balance_amount) > 0;
-                    const statusKey = inv.invoice_status || 'draft';
+                    const statusKey = getInvoiceStatus(inv);
                     const statusCfg = STATUS_CONFIG[statusKey] || STATUS_CONFIG.draft;
                     return (
                       <tr key={inv.id} className="inv-row" onClick={() => openInvoiceDetails(inv)}>
@@ -592,8 +603,8 @@ const Invoices = () => {
                 <Receipt size={20} style={{ color: 'var(--accent)' }} />
                 <h3 style={{ margin: 0 }}>Invoice {selectedInvoice.invoice_number || `INV-${selectedInvoice.id}`}</h3>
               </div>
-              <span className={`badge badge--pill ${STATUS_CONFIG[selectedInvoice.invoice_status || 'draft']?.class || 'badge--default'}`} style={{ fontSize: '11px', padding: '4px 10px', marginLeft: '12px' }}>
-                {STATUS_CONFIG[selectedInvoice.invoice_status || 'draft']?.label || 'Draft'}
+              <span className={`badge badge--pill ${STATUS_CONFIG[getInvoiceStatus(selectedInvoice)]?.class || 'badge--default'}`} style={{ fontSize: '11px', padding: '4px 10px', marginLeft: '12px' }}>
+                {STATUS_CONFIG[getInvoiceStatus(selectedInvoice)]?.label || 'Draft'}
               </span>
               <button className="btn btn-ghost btn-icon" onClick={() => setShowDetailsModal(false)} aria-label="Close invoice details" style={{ marginLeft: 'auto' }}>
                 <X size={20} aria-hidden="true" />

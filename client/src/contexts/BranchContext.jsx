@@ -6,6 +6,21 @@ import useAuth from '../hooks/useAuth';
 
 const BranchContext = createContext(null);
 
+// Admin always starts on "All Branches". A branch they pick is remembered only for the
+// current browser session (sessionStorage), so the next login opens on All Branches again.
+// Other roles keep their selection in localStorage and default to their own branch.
+const ADMIN_BRANCH_KEY = 'sargaAdminSelectedBranchId';
+const STAFF_BRANCH_KEY = 'sargaSelectedBranchId';
+const isAdminUser = (u) => u?.role === 'Admin';
+const readStored = (storage, key) => {
+  try {
+    const v = storage.getItem(key) || '';
+    return /^\d+$/.test(v) ? v : '';
+  } catch {
+    return '';
+  }
+};
+
 export const useBranches = () => {
   const ctx = useContext(BranchContext);
   if (!ctx) throw new Error('useBranches must be used within BranchProvider');
@@ -19,34 +34,35 @@ export const BranchProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedBranchId, setSelectedBranchId] = useState(() => {
-    try {
-      const stored = localStorage.getItem('sargaSelectedBranchId') || '';
-      if (/^\d+$/.test(stored)) return stored;
-      const currentUser = auth.getUser();
-      return currentUser?.branch_id ? String(currentUser.branch_id) : '';
-    } catch {
-      return '';
-    }
+    const currentUser = auth.getUser();
+    if (isAdminUser(currentUser)) return readStored(sessionStorage, ADMIN_BRANCH_KEY);
+    const stored = readStored(localStorage, STAFF_BRANCH_KEY);
+    if (stored) return stored;
+    return currentUser?.branch_id ? String(currentUser.branch_id) : '';
   });
 
-  // Sync selectedBranchId if user active branch changes
+  // Sync selection when the logged-in user changes
   useEffect(() => {
-    if (user?.branch_id) {
-      const stored = localStorage.getItem('sargaSelectedBranchId') || '';
-      if (!stored || !/^\d+$/.test(stored)) {
-        setSelectedBranchId(String(user.branch_id));
-      }
+    if (!user) return;
+    if (isAdminUser(user)) {
+      setSelectedBranchId(readStored(sessionStorage, ADMIN_BRANCH_KEY));
+      return;
     }
-  }, [user]);
+    if (user.branch_id && !readStored(localStorage, STAFF_BRANCH_KEY)) {
+      setSelectedBranchId(String(user.branch_id));
+    }
+  }, [user?.id, user?.role, user?.branch_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectBranch = useCallback(async (id) => {
     const safe = (!id || /^\d+$/.test(String(id))) ? String(id || '') : '';
     setSelectedBranchId(safe);
     try {
+      const storage = isAdminUser(auth.getUser()) ? sessionStorage : localStorage;
+      const key = storage === sessionStorage ? ADMIN_BRANCH_KEY : STAFF_BRANCH_KEY;
       if (safe) {
-        localStorage.setItem('sargaSelectedBranchId', safe);
+        storage.setItem(key, safe);
       } else {
-        localStorage.removeItem('sargaSelectedBranchId');
+        storage.removeItem(key);
       }
     } catch (e) {
       console.error('Failed to save selected branch:', e);

@@ -116,7 +116,7 @@ router.get('/customer-payments', authenticateToken, authorizeRoles('Admin', 'Acc
         const [rows] = await pool.query(
             `SELECT cp.id, cp.customer_id, cp.customer_name, cp.customer_mobile, cp.bill_amount, cp.total_amount, cp.advance_paid, cp.balance_amount, cp.payment_method, cp.verification_status, cp.reference_number, cp.description, cp.payment_date, cp.created_at, cp.is_internal, cp.internal_department,
                     cp.net_amount, cp.sgst_amount, cp.cgst_amount, cp.discount_percent, cp.discount_amount, cp.order_lines,
-                    i.invoice_number, it.status as invoice_status, it.due_date as invoice_due_date
+                    i.invoice_number, it.status as invoice_status, it.due_date as invoice_due_date, it.notes as invoice_notes
              FROM sarga_customer_payments cp
              LEFT JOIN sarga_invoices i ON i.payment_id = cp.id
              LEFT JOIN sarga_invoice_tracking it ON it.payment_id = cp.id
@@ -1010,8 +1010,16 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
             const p = profile('paymentStats');
             const [[result]] = await pool.query(`
                 SELECT 
-                    SUM(CASE WHEN DATE(payment_date) = ? AND payment_method = 'Cash' THEN advance_paid ELSE 0 END) as cash_today,
-                    SUM(CASE WHEN DATE(payment_date) = ? AND payment_method = 'UPI' THEN advance_paid ELSE 0 END) as upi_today,
+                    SUM(CASE WHEN DATE(payment_date) = ? THEN
+                        CASE WHEN payment_method = 'Cash' THEN advance_paid
+                             WHEN payment_method = 'Both' THEN COALESCE(cash_amount, 0)
+                             ELSE 0 END
+                        ELSE 0 END) as cash_today,
+                    SUM(CASE WHEN DATE(payment_date) = ? THEN
+                        CASE WHEN payment_method = 'UPI' THEN advance_paid
+                             WHEN payment_method = 'Both' THEN COALESCE(upi_amount, 0)
+                             ELSE 0 END
+                        ELSE 0 END) as upi_today,
                     SUM(CASE WHEN DATE(payment_date) = ? AND payment_method IN ('Cheque', 'Account Transfer') THEN advance_paid ELSE 0 END) as cheque_today,
                     SUM(CASE WHEN DATE(payment_date) = ? THEN advance_paid ELSE 0 END) as total_collected_today,
                     SUM(advance_paid) as total_collected
@@ -1020,6 +1028,30 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
             `, [today, today, today, today, ...params, ...payDateParams]);
             p.done();
             return result;
+        })();
+
+        // 4b. Month sales by real product category (jobs store the category id, or a name on older rows)
+        const categorySalesPromise = (async () => {
+            const p = profile('categorySales');
+            try {
+                const [rows] = await pool.query(`
+                    SELECT COALESCE(pc.name, NULLIF(j.category, ''), 'Uncategorised') AS name,
+                           SUM(j.total_amount) AS total,
+                           COUNT(*) AS jobs
+                    FROM sarga_jobs j
+                    LEFT JOIN sarga_product_categories pc
+                           ON pc.id = j.category OR LOWER(pc.name) = LOWER(j.category)
+                    WHERE j.status != 'Cancelled' AND DATE(j.created_at) >= ?
+                    ${branchIds ? 'AND j.branch_id IN (?)' : ''}
+                    GROUP BY 1
+                    ORDER BY total DESC
+                `, [monthStartStr, ...(branchIds ? [branchIds] : [])]);
+                return rows.map(r => ({ name: r.name, total: Number(r.total) || 0, jobs: Number(r.jobs) || 0 }));
+            } catch (_err) {
+                return [];
+            } finally {
+                p.done();
+            }
         })();
 
         // 5. Machine Stats
@@ -1044,9 +1076,10 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
             const p = profile('recentJobs');
             const [result] = await pool.query(`
                 SELECT j.id, j.job_number, j.job_name, j.total_amount, j.status, j.payment_status, j.created_at,
-                       COALESCE(c.name, 'Walk-in') as customer_name
+                       COALESCE(c.name, cp.customer_name, 'Walk-in') as customer_name
                 FROM sarga_jobs j
                 LEFT JOIN sarga_customers c ON j.customer_id = c.id
+                LEFT JOIN sarga_customer_payments cp ON j.payment_id = cp.id
                 WHERE 1=1 ${branchIds ? " AND j.branch_id IN (?)" : ""} AND j.status != 'Cancelled'
                 ORDER BY j.created_at DESC
                 LIMIT 5
@@ -1146,7 +1179,7 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
                             SUM(quantity) as total_quantity,
                             SUM(quantity * cost_price) as total_value,
                             SUM(CASE WHEN quantity <= GREATEST(i.reorder_level, 1) THEN 1 ELSE 0 END) as low_stock_count
-                        FROM sarga_inventory
+                        FROM sarga_inventory i
                     `;
                     invParams = [];
                 }
@@ -1329,37 +1362,19 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
             return result;
         })();
 
-        // 15. Monitoring Stats (Fraud Alerts)
-        const monitoringPromise = (async () => {
-            const p = profile('monitoringStats');
-            const result = { active_alerts: 0 };
-            try {
-                const [[alertStats]] = await pool.query(`
-                    SELECT COUNT(*) as count 
-                    FROM sarga_fraud_alerts fa
-                    ${branchIds ? 'JOIN sarga_staff s ON fa.staff_id = s.id' : ''}
-                    WHERE fa.status = 'ACTIVE'
-                    ${branchIds ? 'AND s.branch_id IN (?)' : ''}
-                `, branchIds ? [branchIds] : []);
-                result.active_alerts = alertStats.count || 0;
-            } catch (_err) { /* ignore */ }
-            p.done();
-            return result;
-        })();
-
         // --- Run all independent queries concurrently ---
         const [
             mergedJobStats, custStats, payStats, machines,
             recentJobs, outstandingJobs, statusMap,
             lowStockItems, inventorySummary, topCustomers,
             staffProductivity, expenseSummary,
-            ai_insights, financial_roadmap, monitoring_stats
+            ai_insights, financial_roadmap, category_sales
         ] = await Promise.all([
             jobSalesPromise, customerPromise, paymentPromise, machinePromise,
             recentJobsPromise, outstandingPromise, statusCountsPromise,
             lowStockPromise, inventoryPromise, topCustomersPromise,
             staffPromise, expensePromise,
-            aiPromise, financialPromise, monitoringPromise
+            aiPromise, financialPromise, categorySalesPromise
         ]);
 
         // Log query timing profile for performance monitoring
@@ -1400,7 +1415,8 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
                 mementos: Number(mergedJobStats.mementos_sales) || 0,
                 frames: Number(mergedJobStats.frames_sales) || 0,
                 id_cards: Number(mergedJobStats.id_cards_sales) || 0,
-                binding: Number(mergedJobStats.binding_sales) || 0
+                binding: Number(mergedJobStats.binding_sales) || 0,
+                by_category: category_sales
             },
             machines: machines,
             recent_jobs: recentJobs,
@@ -1420,8 +1436,7 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
                 month: Number(expenseSummary.expenses_month) || 0
             },
             ai_insights,
-            financial_roadmap,
-            monitoring_stats
+            financial_roadmap
         });
     } catch (err) {
         console.error("Dashboard stats error:", err);
@@ -1430,6 +1445,46 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
 });
 
 // --- DASHBOARD DRILLDOWN ROUTE ---
+// Per-branch KPI breakdown for the "All Branches" Summary view.
+// One grouped query per table, so it stays cheap no matter how many branches exist.
+router.get('/stats/dashboard/branches', authenticateToken, authorizeRoles('Admin', 'Accountant'), redisCache(60, 'dashboard-branches'), asyncHandler(async (req, res) => {
+    const today = getTodayDate();
+    const [[jobRows], [payRows], [expRows]] = await Promise.all([
+        pool.query(`
+            SELECT branch_id,
+                   SUM(CASE WHEN DATE(created_at) = ? THEN total_amount ELSE 0 END) AS sales_today,
+                   COUNT(CASE WHEN DATE(created_at) = ? THEN 1 END) AS orders_today,
+                   SUM(GREATEST(COALESCE(total_amount, 0) - COALESCE(advance_paid, 0), 0)) AS outstanding
+            FROM sarga_jobs
+            WHERE status != 'Cancelled'
+            GROUP BY branch_id
+        `, [today, today]),
+        pool.query(`
+            SELECT branch_id, SUM(advance_paid) AS collected_today
+            FROM sarga_customer_payments
+            WHERE DATE(payment_date) = ?
+            GROUP BY branch_id
+        `, [today]),
+        pool.query(`
+            SELECT branch_id, SUM(amount) AS expenses_today
+            FROM sarga_payments
+            WHERE DATE(payment_date) = ?
+            GROUP BY branch_id
+        `, [today]).catch(() => [[]])
+    ]);
+
+    const out = {};
+    const row = (id) => (out[id] ??= { sales_today: 0, orders_today: 0, outstanding: 0, collected_today: 0, expenses_today: 0 });
+    jobRows.forEach(r => Object.assign(row(r.branch_id), {
+        sales_today: Number(r.sales_today) || 0,
+        orders_today: Number(r.orders_today) || 0,
+        outstanding: Number(r.outstanding) || 0
+    }));
+    payRows.forEach(r => { row(r.branch_id).collected_today = Number(r.collected_today) || 0; });
+    expRows.forEach(r => { row(r.branch_id).expenses_today = Number(r.expenses_today) || 0; });
+    res.json(out);
+}));
+
 router.get('/stats/dashboard/drilldown', authenticateToken, authorizeRoles('Admin', 'Accountant', 'Front Office'), asyncHandler(async (req, res) => {
     const { metric, date, branch_id } = req.query;
 
@@ -1462,6 +1517,8 @@ router.get('/stats/dashboard/drilldown', authenticateToken, authorizeRoles('Admi
                     NULL AS job_id,
                     NULL AS job_number,
                     cp.advance_paid AS amount,
+                    COALESCE(NULLIF(cp.net_amount, 0), cp.total_amount, 0) AS bill_amount,
+                    COALESCE(cp.balance_amount, 0) AS balance_amount,
                     cp.payment_method AS payment_mode,
                     COALESCE(cp.cash_amount, 0) AS cash_amount,
                     COALESCE(cp.upi_amount, 0) AS upi_amount,
@@ -1477,6 +1534,8 @@ router.get('/stats/dashboard/drilldown', authenticateToken, authorizeRoles('Admi
         }
 
         case 'pending_amount': {
+            // Must use the same rule as the "Outstanding" KPI (stats/dashboard → total_balance),
+            // otherwise the card shows an amount while this list comes back empty.
             const [rows] = await pool.query(`
                 SELECT
                     j.id AS job_id,
@@ -1484,22 +1543,19 @@ router.get('/stats/dashboard/drilldown', authenticateToken, authorizeRoles('Admi
                     j.job_name,
                     j.total_amount,
                     j.advance_paid,
-                    j.balance_amount,
+                    GREATEST(COALESCE(j.total_amount, 0) - COALESCE(j.advance_paid, 0), 0) AS balance_amount,
                     j.status,
                     j.created_at,
                     COALESCE(c.id, 0) AS customer_id,
-                    COALESCE(c.name, 'Walk-in') AS customer_name
+                    COALESCE(c.name, cp.customer_name, 'Walk-in') AS customer_name
                 FROM sarga_jobs j
                 LEFT JOIN sarga_customers c ON j.customer_id = c.id
+                LEFT JOIN sarga_customer_payments cp ON j.payment_id = cp.id
                 WHERE j.status != 'Cancelled'
-                  AND j.balance_amount > 0
-                  AND (j.payment_status != 'Paid' OR j.payment_status IS NULL)
-                  AND j.customer_id IS NOT NULL
-                  AND COALESCE(c.type, '') NOT IN ('Walk-in', 'walk_in')
-                  AND LOWER(COALESCE(c.name, '')) != 'walk-in'
+                  AND GREATEST(COALESCE(j.total_amount, 0) - COALESCE(j.advance_paid, 0), 0) > 0
                 ${branchClause('j')}
-                ORDER BY j.balance_amount DESC
-                LIMIT 50
+                ORDER BY balance_amount DESC
+                LIMIT 200
             `, [...branchParams]);
             return res.json(rows);
         }

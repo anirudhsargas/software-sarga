@@ -810,6 +810,21 @@ const Jobs = () => {
                                     }
                                 });
 
+                                const openJob = (id) => navigate(`/dashboard/sales/orders/${id}`);
+                                const renderJobLink = (job) => (
+                                    <span
+                                        className="job-number-link"
+                                        role="link"
+                                        tabIndex={0}
+                                        title={`Open job ${job.job_number}`}
+                                        onClick={(e) => { e.stopPropagation(); openJob(job.id); }}
+                                        onDoubleClick={(e) => e.stopPropagation()}
+                                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openJob(job.id); } }}
+                                    >
+                                        {job.job_number}
+                                    </span>
+                                );
+
                                 const renderJobRow = (j, opts = {}) => {
                                     const { isSubRow = false, isSummaryRow = false, groupJobs = null } = opts;
                                     const _totalCols = 6 + (sortByPriority ? 1 : 0) + (isFinancialsVisible ? 2 : 0);
@@ -845,14 +860,21 @@ const Jobs = () => {
                                                                 >
                                                                     <ChevronDown size={14} style={{ transform: expandedPayments.has(j.payment_id) ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} aria-hidden="true" />
                                                                 </button>
-                                                                <span className="job-number">{groupJobs.map(g => g.job_number).join(', ')}</span>
+                                                                <span className="job-number">
+                                                                    {groupJobs.map((g, i) => (
+                                                                        <React.Fragment key={g.id}>
+                                                                            {i > 0 && ', '}
+                                                                            {renderJobLink(g)}
+                                                                        </React.Fragment>
+                                                                    ))}
+                                                                </span>
                                                             </div>
                                                             <span className="job-product">{groupJobs.length} jobs &middot; single bill</span>
                                                         </>
                                                     ) : (
                                                         <>
                                                             <div className="job-number-line">
-                                                                <span className="job-number">{j.job_number}</span>
+                                                                <span className="job-number">{renderJobLink(j)}</span>
                                                                 <span className="job-product">{j.product_name || 'Service'}</span>
                                                             </div>
                                                             <span className="job-name">{j.job_name}</span>

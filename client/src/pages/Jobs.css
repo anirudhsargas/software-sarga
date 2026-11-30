@@ -424,6 +424,17 @@
   color: var(--text-heading);
 }
 
+.job-number-link {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.job-number-link:hover,
+.job-number-link:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
 .job-product {
   font-size: var(--text-xs);
   color: var(--text-muted);

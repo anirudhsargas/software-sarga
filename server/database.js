@@ -36,9 +36,12 @@ function createPoolInstance() {
         queueLimit: 0,
         enableKeepAlive: true,
         keepAliveInitialDelay: 0,
-        connectTimeout: 10000,
-        maxIdle: 10,
-        idleTimeout: 30000,
+        connectTimeout: 5000,
+        // Opening a connection to the cloud DB costs an SSL handshake (~0.4–1s each, much worse
+        // when many open at once). Keep connections alive instead of dropping them after 30s idle:
+        // the server's wait_timeout is 8h, so 10 minutes is safe.
+        maxIdle: 25,
+        idleTimeout: 600000,
       };
 
       if (process.env.DB_SSL === 'true' || process.env.DB_SSL_MODE === 'REQUIRED' || process.env.PGSSLMODE === 'require') {
@@ -60,6 +63,25 @@ function createPoolInstance() {
   return poolInitPromise;
 }
 
+// Cloud MySQL (Aiven) sometimes times out while opening a fresh connection after idle.
+// Retry ONCE, and only for connection-stage failures — the SQL was never sent, so even
+// writes are safe to retry. Errors from an executed query are never retried.
+// Only failures while OPENING a connection ("connect ETIMEDOUT", "connect ECONNREFUSED").
+// Resets on an already-open connection are not retried: a write may have reached the DB.
+const CONNECT_ERROR_CODES = new Set(['ETIMEDOUT', 'ECONNREFUSED']);
+function isConnectStageError(err) {
+  return Boolean(err && CONNECT_ERROR_CODES.has(err.code) && !err.sqlState && /^connect /i.test(err.message || ''));
+}
+async function withConnectRetry(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!isConnectStageError(err)) throw err;
+    await new Promise(r => setTimeout(r, 300));
+    return fn();
+  }
+}
+
 const pool = new Proxy({}, {
   get(_target, prop) {
     if (prop === 'then') return undefined;
@@ -67,6 +89,9 @@ const pool = new Proxy({}, {
     return (...args) => createPoolInstance().then((instance) => {
       const value = instance[prop];
       if (typeof value === 'function') {
+        if (prop === 'query' || prop === 'execute' || prop === 'getConnection') {
+          return withConnectRetry(() => value.apply(instance, args));
+        }
         return value.apply(instance, args);
       }
       if (args.length > 0) {
@@ -109,8 +134,37 @@ async function warmDatabasePool() {
     return { elapsedMs, successful: results, failed: [] };
   } finally {
     connection.release();
+    // Pre-open a handful of extra connections so the first page load (dashboard runs ~15
+    // queries in parallel) doesn't pay several SSL handshakes at once. Best-effort.
+    openWarmConnections(WARM_CONNECTIONS).catch(() => {});
   }
 }
+
+const WARM_CONNECTIONS = 15;
+// Opened in small batches and held until all are open (so the pool can't hand back the
+// same one): opening many SSL connections at the exact same moment makes some stall.
+async function openWarmConnections(count, batchSize = 3) {
+  const held = [];
+  for (let i = 0; i < count; i += batchSize) {
+    const batch = await Promise.allSettled(
+      Array.from({ length: Math.min(batchSize, count - i) }, () => pool.getConnection())
+    );
+    batch.forEach(r => { if (r.status === 'fulfilled') held.push(r.value); });
+  }
+  held.forEach(c => c.release());
+  console.log(`[DB Warmup] ${held.length}/${count} pooled connections ready`);
+}
+
+// Keep the warm connections from going idle long enough to be closed (every 4 min, cheap ping).
+let keepWarmTimer = null;
+function startKeepWarm() {
+  if (keepWarmTimer) return;
+  keepWarmTimer = setInterval(() => {
+    Promise.allSettled(Array.from({ length: WARM_CONNECTIONS }, () => pool.query('SELECT 1'))).catch(() => {});
+  }, 4 * 60 * 1000);
+  if (keepWarmTimer.unref) keepWarmTimer.unref();
+}
+startKeepWarm();
 
 const loadSchemaFiles = async (connection, appliedMigrations) => {
   const schemaDir = path.join(__dirname, 'schemas');

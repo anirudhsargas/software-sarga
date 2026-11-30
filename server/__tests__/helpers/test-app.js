@@ -96,7 +96,6 @@ function createTestApp() {
   app.use('/api/daily-reports', require('../../routes/dailyReports'));
   app.use('/api/daily-report', require('../../routes/dailyReportUnified'));
   app.use('/api', require('../../routes/backup'));
-  app.use('/api/ai/monitoring', require('../../routes/aiMonitoring'));
   app.use('/api/ai', require('../../routes/aiSearch'));
   app.use('/api/ai', require('../../routes/designCheck'));
   app.use('/api/ai/paper-layout', require('../../routes/paperLayout'));

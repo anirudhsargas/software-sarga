@@ -58,7 +58,6 @@ const AttendanceSalary = lazyWithRetry(() => import('./AttendanceSalary'));
 const AccountantDashboard = lazyWithRetry(() => import('./AccountantDashboard'));
 const PaymentVerification = lazyWithRetry(() => import('./PaymentVerification'));
 const NotFound = lazyWithRetry(() => import('./NotFound'));
-const AIMonitoring = lazyWithRetry(() => import('./AIMonitoring'));
 const DesignChecker = lazyWithRetry(() => import('./DesignChecker'));
 const PaperLayoutGenerator = lazyWithRetry(() => import('./PaperLayoutGenerator'));
 const JobPriority = lazyWithRetry(() => import('./JobPriority'));
@@ -430,7 +429,6 @@ const Dashboard = () => {
     const [inventoryScanLoading, setInventoryScanLoading] = useState(false);
     const [showPaperPanel, setShowPaperPanel] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
-    const [anomalyCount, setAnomalyCount] = useState(0);
     const [companyInfo, setCompanyInfo] = useState({ name: 'SARGA', logo: null });
 
     const sidebarRef = useRef(null);
@@ -1156,21 +1154,6 @@ const Dashboard = () => {
                             </BranchSelect>
                         </div>
 
-                        {/* Notifications (Anomaly Alerts) */}
-                        <button 
-                            className="appbar-icon-btn" 
-                            onClick={() => navigate('/dashboard/ai-monitoring')}
-                            title="Notifications"
-                            aria-label={`${anomalyCount} notifications`}
-                        >
-                            <ShieldAlert size={20} aria-hidden="true" />
-                            {anomalyCount > 0 && (
-                                <span className="appbar-badge">
-                                    {anomalyCount > 99 ? '99+' : anomalyCount}
-                                </span>
-                            )}
-                        </button>
-
                         {/* Profile Avatar */}
                         <div 
                             className="appbar-profile-trigger" 
@@ -1246,7 +1229,6 @@ const Dashboard = () => {
                             <Route path="internal-transactions" element={<ProtectedSubRoute roles={['Admin', 'Accountant', 'Front Office']}><InternalTransfers /></ProtectedSubRoute>} />
                             <Route path="stock-transfer" element={<ProtectedSubRoute roles={['Admin', 'Accountant', 'Front Office']}><StockTransfer /></ProtectedSubRoute>} />
                             <Route path="attendance-salary" element={<ProtectedSubRoute roles={['Admin', 'Accountant']}><AttendanceSalary /></ProtectedSubRoute>} />
-                            <Route path="ai-monitoring" element={<ProtectedSubRoute roles={['Admin']}><RequiresConnection feature="AI Monitoring"><AIMonitoring /></RequiresConnection></ProtectedSubRoute>} />
                             <Route path="design-check" element={<ProtectedSubRoute roles={['Designer']}><RequiresConnection feature="Design Checker"><DesignChecker /></RequiresConnection></ProtectedSubRoute>} />
                             <Route path="paper-layout" element={<ProtectedSubRoute roles={['Front Office', 'Designer']}><RequiresConnection feature="Paper Layout Generator"><PaperLayoutGenerator /></RequiresConnection></ProtectedSubRoute>} />
                             <Route path="job-priority" element={<ProtectedSubRoute roles={['Admin', 'Front Office', 'Designer', 'Printer']}><JobPriority /></ProtectedSubRoute>} />
