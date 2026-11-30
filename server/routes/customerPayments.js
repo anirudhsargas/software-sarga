@@ -995,10 +995,7 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
                     SUM(total_amount) as total_sales,
                     SUM(CASE WHEN DATE(created_at) = ? THEN total_amount ELSE 0 END) as total_sales_today,
                     SUM(advance_paid) as total_collected,
-                    -- Outstanding excludes walk-in sales (no linked customer, or a customer of type Walk-in);
-                    -- keep in sync with the 'pending_amount' drilldown below
-                    SUM(CASE WHEN customer_id IN (SELECT id FROM sarga_customers WHERE COALESCE(type, '') <> 'Walk-in')
-                             THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(advance_paid, 0), 0) ELSE 0 END) as total_balance,
+                    SUM(GREATEST(COALESCE(total_amount, 0) - COALESCE(advance_paid, 0), 0)) as total_balance,
                     COUNT(CASE WHEN DATE(created_at) = ? THEN 1 END) as new_today,
                     COUNT(CASE WHEN status = 'Completed' AND DATE(updated_at) = ? THEN 1 END) as completed_today,
                     COUNT(CASE WHEN priority = 'Urgent' AND DATE(delivery_date) = ? THEN 1 END) as urgent_today,
@@ -1592,10 +1589,8 @@ router.get('/stats/dashboard/drilldown', authenticateToken, authorizeRoles('Admi
                 LEFT JOIN sarga_customer_payments cp ON j.payment_id = cp.id
                 WHERE j.status != 'Cancelled'
                   AND GREATEST(COALESCE(j.total_amount, 0) - COALESCE(j.advance_paid, 0), 0) > 0
-                  -- No walk-in customers (same rule as the Outstanding KPI's total_balance)
-                  AND j.customer_id IS NOT NULL
-                  AND c.id IS NOT NULL
-                  AND COALESCE(c.type, '') <> 'Walk-in'
+                  -- Hide rows that show as "Walk-in" in this list
+                  AND COALESCE(c.name, cp.customer_name, 'Walk-in') <> 'Walk-in'
                 ${branchClause('j')}
                 ORDER BY balance_amount DESC
                 LIMIT 200
