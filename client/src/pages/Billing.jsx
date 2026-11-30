@@ -613,6 +613,8 @@ const Billing = () => {
       }));
       if (customer.id) {
         setExistingCustomer({ id: customer.id, name: customer.name, mobile: customer.mobile, type: customer.type });
+        // Customer is already chosen (e.g. "+ Job" on the Customers page) — go straight to adding products
+        setActiveTab('products');
       }
       // Clear state so re-render doesn't re-trigger
       window.history.replaceState({}, document.title);
