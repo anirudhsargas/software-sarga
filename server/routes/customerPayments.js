@@ -995,7 +995,13 @@ router.get('/stats/dashboard', authenticateToken, authorizeRoles('Admin', 'Accou
                     SUM(total_amount) as total_sales,
                     SUM(CASE WHEN DATE(created_at) = ? THEN total_amount ELSE 0 END) as total_sales_today,
                     SUM(advance_paid) as total_collected,
-                    SUM(GREATEST(COALESCE(total_amount, 0) - COALESCE(advance_paid, 0), 0)) as total_balance,
+                    -- Outstanding: same rule as the 'pending_amount' drilldown list (no rows shown as "Walk-in";
+                    -- cancelled jobs are already excluded by jobWhere)
+                    SUM(CASE WHEN COALESCE(
+                                    (SELECT c.name FROM sarga_customers c WHERE c.id = sarga_jobs.customer_id),
+                                    (SELECT cp.customer_name FROM sarga_customer_payments cp WHERE cp.id = sarga_jobs.payment_id),
+                                    'Walk-in') <> 'Walk-in'
+                             THEN GREATEST(COALESCE(total_amount, 0) - COALESCE(advance_paid, 0), 0) ELSE 0 END) as total_balance,
                     COUNT(CASE WHEN DATE(created_at) = ? THEN 1 END) as new_today,
                     COUNT(CASE WHEN status = 'Completed' AND DATE(updated_at) = ? THEN 1 END) as completed_today,
                     COUNT(CASE WHEN priority = 'Urgent' AND DATE(delivery_date) = ? THEN 1 END) as urgent_today,

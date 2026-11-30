@@ -143,18 +143,22 @@ api.get = function (url, config) {
     if (cached && Date.now() - cached.time < CACHE_TTL) {
         return Promise.resolve(cached.data);
     }
-    if (pendingRequests.has(key)) return pendingRequests.get(key);
+    // A request with an AbortSignal belongs to its caller: if it were shared and that caller
+    // aborted (e.g. React StrictMode's mount → unmount → mount), every other caller would get
+    // the cancellation and silently show no data. So abortable requests are never shared.
+    const abortable = Boolean(config && config.signal);
+    if (!abortable && pendingRequests.has(key)) return pendingRequests.get(key);
     const p = origGet(url, config)
         .then((res) => {
             cache.set(key, { data: res, time: Date.now() });
-            pendingRequests.delete(key);
+            if (pendingRequests.get(key) === p) pendingRequests.delete(key);
             return res;
         })
         .catch((err) => {
-            pendingRequests.delete(key);
+            if (pendingRequests.get(key) === p) pendingRequests.delete(key);
             throw err;
         });
-    pendingRequests.set(key, p);
+    if (!abortable) pendingRequests.set(key, p);
     return p;
 };
 
