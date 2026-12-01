@@ -5,6 +5,8 @@ import { registerSW } from 'virtual:pwa-register';
 import "./index.css";
 import "./styles/global-fixes.css";
 import "./styles/theme-polish.css";
+import "./styles/responsive.css";
+import { initResponsiveTables } from "./utils/responsiveTables";
 import App from "./App.jsx";
 import { API_URL } from "./services/api";
 
@@ -269,6 +271,9 @@ createRoot(
     <App />
   </StrictMode>
 );
+
+// Tables: horizontal scroll everywhere, stacked cards on phones (see styles/responsive.css)
+initResponsiveTables();
 
 // Ripple effect handler — uses AbortController for cleanup
 const rippleController = new AbortController();

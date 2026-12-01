@@ -1,0 +1,259 @@
+/* ══════════════════════════════════════════════════════════════════
+   RESPONSIVE LAYER — loaded last (see main.jsx)
+
+   Breakpoints (use only these in new CSS):
+     phone   ≤ 640px
+     tablet  641px – 1024px
+     desktop > 1024px
+
+   Many pages size their layout with inline React styles
+   (style={{ gridTemplateColumns: '1fr 1fr', width: 200 }}). Inline
+   styles can't be changed by normal media queries, so the rules below
+   match them by attribute and use !important on small screens.
+
+   Tables are handled together with utils/responsiveTables.js:
+     - every table gets a horizontal-scroll container
+     - read-only data tables turn into stacked cards on phones
+   Opt-outs: add data-no-cards to a <table> to keep it as a scrolling
+   table on phones; add data-rsp-keep to any element to skip the
+   inline-style overrides for it.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── Shared layout helpers (use these instead of inline grids) ───── */
+.rsp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16, 16px); }
+.rsp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-16, 16px); }
+.rsp-grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: var(--space-16, 16px); }
+.rsp-stack-phone { display: flex; gap: var(--space-12, 12px); flex-wrap: wrap; align-items: center; }
+
+/* ── Always: things that must never be wider than the screen ─────── */
+img, video, canvas, iframe { max-width: 100%; }
+img, video { height: auto; }
+
+/* Containers that hold a table scroll sideways instead of stretching the page.
+   (data-rsp-scroll is set by responsiveTables.js on the table's parent.) */
+[data-rsp-scroll] {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+
+/* Flex/grid children default to min-width:auto, which lets a wide table
+   or long text push the whole page wider. Let main content shrink. */
+.main-content, .content-container, .page-container, main#main-content { min-width: 0; max-width: 100%; }
+
+/* Auto-fit grids with large minimums (e.g. minmax(340px, 1fr)) overflow on phones */
+@media (max-width: 640px) {
+  [style*="minmax(3"]:not([data-rsp-keep]),
+  [style*="minmax(4"]:not([data-rsp-keep]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   TABLET  (≤ 1024px)
+   ══════════════════════════════════════════════════════════════════ */
+@media (max-width: 1024px) {
+  /* Wide inline grids (4+ columns / fixed-px tracks) → 2 columns */
+  [style*="grid-template-columns: repeat(4"]:not([data-rsp-keep]),
+  [style*="grid-template-columns: repeat(5"]:not([data-rsp-keep]),
+  [style*="grid-template-columns: repeat(6"]:not([data-rsp-keep]),
+  [style*="grid-template-columns: 2fr 1fr 1fr 1fr"]:not([data-rsp-keep]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* Sidebar + content splits → single column */
+  html .form-main-columns { grid-template-columns: minmax(0, 1fr); }
+  html .em-connections-header-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html .mm-reading-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html .paper-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* Modals: never wider than the viewport */
+  .modal, .modal--large, .modal--xlarge, [role="dialog"] {
+    max-width: min(100%, calc(100vw - 24px));
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   PHONE  (≤ 640px)
+   ══════════════════════════════════════════════════════════════════ */
+@media (max-width: 640px) {
+
+  /* ── Inline grids → one column ──
+     Keeps: auto-fit/auto-fill (already fluid), 7-day calendars,
+     and grids with an `auto` track (icon + label / label + button rows). */
+  [style*="grid-template-columns"]:not([style*="auto-fit"]):not([style*="auto-fill"]):not([style*="repeat(7"]):not([style*=" auto"]):not([style*="auto "]):not([data-rsp-keep]) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  /* Spans that only make sense on multi-column grids */
+  [style*="grid-column: span"]:not([data-rsp-keep]),
+  [style*="grid-column: 1 / 2"]:not([data-rsp-keep]),
+  [style*="grid-column: 3 / 4"]:not([data-rsp-keep]) {
+    grid-column: auto !important;
+  }
+  .rsp-grid-2, .rsp-grid-3 { grid-template-columns: minmax(0, 1fr); }
+
+  /* ── Inline fixed widths can't exceed the screen ── */
+  main [style*="width:"]:not(td):not(th):not(col):not(table):not(svg):not(svg *):not([data-rsp-keep]) {
+    max-width: 100% !important;
+  }
+  main [style*="min-width:"]:not(td):not(th):not(table):not([data-rsp-scroll] *):not([data-rsp-keep]) {
+    min-width: 0 !important;
+  }
+  main [style*="flex: 0 0"]:not([data-rsp-keep]) { flex-shrink: 1 !important; }
+
+  /* ── Rows of controls wrap instead of overflowing ── */
+  main [style*="display: flex"]:not([style*="flex-direction: column"]):not([style*="nowrap"]):not([data-rsp-keep]) {
+    flex-wrap: wrap !important;
+  }
+  .rsp-stack-phone { flex-direction: column; align-items: stretch; }
+  html .page-header, html .page-header__actions, html .toolbar, html .filters, html .filter-bar, html .filter-row {
+    flex-wrap: wrap;
+  }
+
+  /* ── Forms: full width, and 16px so iOS Safari doesn't zoom on focus ── */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select, textarea {
+    font-size: 16px !important;
+    max-width: 100%;
+  }
+
+  /* ── Touch targets ── */
+  .btn, button.btn, .icon-btn, .nav-item { min-height: 40px; }
+
+  /* ── Modals become (almost) full-screen sheets ── */
+  .modal, .modal--large, .modal--xlarge {
+    width: 100% !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+
+  /* ── CSS grids that had no phone rule ── */
+  html .qb-grid,
+  html .skeleton-form-row,
+  html .billing-form-grid--2,
+  html .cctv-attendance-type-grid,
+  html .cctv-modal-form-row,
+  html .extraction-form-grid,
+  html .er-field-grid,
+  html .em-connections-header-grid,
+  html .inv-spec-grid,
+  html .job-detail-cost-grid--3,
+  html .design-files-grid,
+  html .mm-form-grid,
+  html .mm-reading-form,
+  html .spec-grid,
+  html .catalogue-preview-grid,
+  html .designer-stats-grid,
+  html .analytics-grid,
+  html .fo-due-card__amounts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html .paper-summary-grid,
+  html .theme-visual-grid,
+  html .catalogue-preview-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* ══════════════════════════════════════════════════
+     TABLE → CARDS
+     responsiveTables.js marks read-only data tables with
+     data-rsp-cards and copies each header into td[data-label].
+     ══════════════════════════════════════════════════ */
+  /* ── Div-based "tables" (header div + row divs on an inline grid) ──
+     .rsp-grid-head        header row, hidden on phones
+     .rsp-grid-row         first cell full width, then two cells per line
+     .rsp-grid-row--lead   small first cell (e.g. #) stays on the left,
+                           every other cell stacks beside it
+     Cells with data-label="…" show that label on phones.
+     Add data-rsp-keep to these elements so the catch-all grid rule
+     above leaves them to these rules. */
+  .rsp-grid-head { display: none !important; }
+  .rsp-grid-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px 12px !important;
+    padding: 12px 16px !important;
+  }
+  .rsp-grid-row > :first-child { grid-column: 1 / -1; }
+  .rsp-grid-row:not(.rsp-grid-row--lead) > :last-child:nth-child(even) { grid-column: 1 / -1; justify-content: flex-end !important; }
+  .rsp-grid-row--lead {
+    grid-template-columns: 36px minmax(0, 1fr) !important;
+    align-items: start !important;
+  }
+  .rsp-grid-row--lead > :first-child { grid-column: 1; }
+  .rsp-grid-row--lead > :nth-child(n+2) { grid-column: 2; }
+  .rsp-grid-row > [data-label] {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+  }
+  .rsp-grid-row > [data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    margin-right: auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  table[data-rsp-cards] { min-width: 0 !important; width: 100% !important; border: 0; }
+  table[data-rsp-cards] thead { display: none; }
+  table[data-rsp-cards],
+  table[data-rsp-cards] tbody { display: block; }
+  table[data-rsp-cards] tbody tr {
+    display: block;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 10px);
+    background: var(--surface, var(--bg));
+  }
+  table[data-rsp-cards] tbody tr:nth-child(even) { background: var(--surface, var(--bg)); }
+  table[data-rsp-cards] tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0 !important;
+    border: 0;
+    border-bottom: 1px dashed var(--table-border, var(--border));
+    text-align: right !important;
+    white-space: normal !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    position: static !important;
+  }
+  table[data-rsp-cards] tbody td:last-child { border-bottom: 0; }
+  table[data-rsp-cards] tbody td::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 45%;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  table[data-rsp-cards] tbody td:not([data-label])::before,
+  table[data-rsp-cards] tbody td[data-label=""]::before { content: none; }
+  table[data-rsp-cards] tbody td[data-label=""] { justify-content: flex-end; }
+  /* Footer totals row */
+  table[data-rsp-cards] tfoot { display: block; }
+  table[data-rsp-cards] tfoot tr { display: flex; flex-wrap: wrap; justify-content: space-between; padding: 8px 12px; }
+  table[data-rsp-cards] tfoot td { border: 0; padding: 4px 0; }
+  table[data-rsp-cards] tfoot td:empty { display: none; }
+  /* The parent no longer needs to scroll once the table is cards */
+  [data-rsp-scroll]:has(> table[data-rsp-cards]) { overflow-x: visible; border: 0; background: transparent; }
+}
+
+/* Very small phones */
+@media (max-width: 360px) {
+  html .paper-summary-grid,
+  html .theme-visual-grid,
+  html .catalogue-preview-stats { grid-template-columns: minmax(0, 1fr); }
+}

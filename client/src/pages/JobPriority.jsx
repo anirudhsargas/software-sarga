@@ -104,7 +104,7 @@ const JobRow = React.memo(({ job, position, onPriorityChange }) => {
     const urgencyConfig = URGENCY_CONFIG[job.urgency] || URGENCY_CONFIG.medium;
 
     return (
-        <div style={{
+        <div className="rsp-grid-row rsp-grid-row--lead" data-rsp-keep style={{
             display: 'grid',
             gridTemplateColumns: '36px 1fr 120px 100px 90px 110px 100px',
             alignItems: 'center',
@@ -145,25 +145,26 @@ const JobRow = React.memo(({ job, position, onPriorityChange }) => {
             </div>
 
             {/* Delivery */}
-            <div style={{ fontSize: '12px', color: job.urgency === 'critical' ? 'var(--error)' : 'var(--muted)', fontWeight: job.urgency === 'critical' ? 600 : 400 }}>
+            <div data-label="Delivery" style={{ fontSize: '12px', color: job.urgency === 'critical' ? 'var(--error)' : 'var(--muted)', fontWeight: job.urgency === 'critical' ? 600 : 400 }}>
                 <CalendarClock size={13} style={{ marginRight: '4px', verticalAlign: '-2px' }} />
                 {formatDate(job.delivery_date)}
             </div>
 
             {/* Amount */}
-            <div style={{ fontSize: '13px', fontWeight: 500, fontFamily: 'var(--font-heading)' }}>
+            <div data-label="Amount" style={{ fontSize: '13px', fontWeight: 500, fontFamily: 'var(--font-heading)' }}>
                 {formatCurrency(job.total_amount)}
             </div>
 
             {/* Quantity */}
-            <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
+            <div data-label="Qty" style={{ fontSize: '12px', color: 'var(--muted)' }}>
                 {job.quantity} pcs
             </div>
 
             {/* Score */}
-            <ScoreBar score={job.priority_score} />
+            <div data-label="AI Score"><ScoreBar score={job.priority_score} /></div>
 
             {/* Priority Override */}
+            <div data-label="Priority">
             <select
                 value={job.priority || 'Medium'}
                 onChange={e => handlePriorityChange(e.target.value)}
@@ -179,6 +180,7 @@ const JobRow = React.memo(({ job, position, onPriorityChange }) => {
                 <option value="High">High</option>
                 <option value="Urgent">Urgent</option>
             </select>
+            </div>
         </div>
     );
 });
@@ -252,7 +254,7 @@ const MachineQueueCard = React.memo(({ queue, onRefresh }) => {
                 jobCount > 0 ? (
                     <div>
                         {/* Column headers */}
-                        <div style={{
+                        <div className="rsp-grid-head" data-rsp-keep style={{
                             display: 'grid',
                             gridTemplateColumns: '36px 1fr 120px 100px 90px 110px 100px',
                             gap: '12px', padding: '8px 16px',
@@ -530,7 +532,7 @@ const JobPriority = () => {
                         </div>
                     </div>
                     <div>
-                        <div style={{
+                        <div className="rsp-grid-head" data-rsp-keep style={{
                             display: 'grid',
                             gridTemplateColumns: '36px 1fr 120px 100px 90px 110px 100px',
                             gap: '12px', padding: '8px 16px',

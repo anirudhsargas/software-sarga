@@ -385,7 +385,7 @@ const OtherStaffDashboard = () => {
           overflow: 'hidden'
         }}>
           {/* Table Header */}
-          <div style={{
+          <div className="rsp-grid-head" data-rsp-keep style={{
             display: 'grid',
             gridTemplateColumns: '1.4fr 1.2fr 1fr 0.9fr 1fr 80px',
             gap: '12px',
@@ -410,7 +410,7 @@ const OtherStaffDashboard = () => {
           {filteredJobs.map((job, idx) => {
             const statusColor = getStatusColor(job.status);
             return (
-              <div role="button" tabIndex={0} key={idx}
+              <div role="button" tabIndex={0} key={idx} className="rsp-grid-row" data-rsp-keep
                 onClick={() => handleJobClick(job.id)}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleJobClick(job.id); } }}
                 style={{
