@@ -68,7 +68,10 @@ img, video { height: auto; }
   html .paper-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   /* Modals: never wider than the viewport */
-  .modal, .modal--large, .modal--xlarge, [role="dialog"] {
+  /* Not on backdrops: many overlays carry role="dialog" themselves, and capping
+     them shrank the dim background and pushed the popup off-centre. */
+  .modal, .modal--large, .modal--xlarge,
+  [role="dialog"]:not(.modal-backdrop):not(.modal-overlay):not([class*="overlay"]):not([class*="backdrop"]) {
     max-width: min(100%, calc(100vw - 24px));
   }
 }
@@ -453,3 +456,106 @@ img, video { height: auto; }
   html .cd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
   html .cd-kpi { padding: 12px; min-height: 0; }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   POPUPS / MODALS
+   ══════════════════════════════════════════════════════════════════ */
+/* The floating sync pill sits above everything (z-toast), so it covered
+   popup buttons such as "Cancel". Hide it while any popup is open. */
+body:has(.modal-backdrop, .modal-overlay, .em-modal, [role="dialog"][aria-modal="true"]) .sync-bar {
+  display: none !important;
+}
+
+@media (max-width: 640px) {
+  /* Sync pill: small round icon on phones (keeps the pending-count badge). */
+  html .sync-bar {
+    padding: 8px !important;
+    bottom: 12px !important;
+    right: 12px !important;
+    gap: 0 !important;
+  }
+  html .sync-bar > span:not(.sync-bar__badge) { display: none; }
+
+  /* Country code + phone number rows: keep the dropdown narrow so the
+     number field has room ("10-dig…" was cut off). */
+  html .country-code-select { min-width: 0 !important; width: 104px; flex: 0 0 104px; font-size: 14px !important; }
+}
+
+@media (max-width: 640px) {
+  /* Backdrop: smaller padding and scrollable, so a tall popup can't run off
+     the top of the screen (Add Machine started 18px above it). */
+  html .modal-backdrop,
+  html .modal-overlay {
+    padding: 8px !important;
+    overflow-y: auto;
+  }
+
+  /* Popup headers stay on one line: title shrinks, close button stays in the
+     top-right corner (it was wrapping under the title, e.g. Onboard Vendor). */
+  html .modal-header,
+  html .modal__header,
+  html [class*="modal-header"],
+  html .em-modal__header {
+    flex-wrap: nowrap !important;
+    gap: 8px;
+    padding: 14px 16px !important;
+  }
+  html .modal-header > :first-child,
+  html [class*="modal-header"] > :first-child { min-width: 0; }
+  html .modal-header h2,
+  html .modal-header h3,
+  html .modal-header .modal-title,
+  html [class*="modal-header"] h2,
+  html [class*="modal-header"] h3 {
+    font-size: 1.1rem !important;
+    line-height: 1.3;
+    margin: 0;
+  }
+  html [class*="modal-header"] > button:last-child,
+  html .modal-header > button:last-child {
+    flex: 0 0 auto;
+    min-width: 40px;
+    min-height: 40px;
+  }
+  html [class*="modal-header"] > button[aria-label*="lose"],
+  html .modal-header > button[aria-label*="lose"] { font-size: 22px; }
+
+  /* Side-by-side form fields inside popups (".row" of ".form-group.flex-1")
+     stack one per row. */
+  html .modal .row:has(> .form-group),
+  html .em-modal .row:has(> .form-group),
+  html [role="dialog"] .row:has(> .form-group) { flex-wrap: wrap; }
+  html .modal .row > .form-group,
+  html .em-modal .row > .form-group,
+  html [role="dialog"] .row > .form-group { flex: 1 1 100%; min-width: 0; }
+
+  /* Popup bodies and footers: tighter padding on phones */
+  html .modal-body { padding: 16px !important; }
+  html .modal-footer { padding: 12px 16px !important; flex-wrap: wrap; }
+  html .modal-footer > .btn { flex: 1 1 auto; }
+}
+
+/* Blog CMS popups (New Article / New Author) on phones */
+@media (max-width: 640px) {
+  html .modal .form-row,
+  html .mgr-form .form-row { grid-template-columns: minmax(0, 1fr); }
+  html .author-modal-form { flex-direction: column; align-items: stretch; }
+  html .author-modal-form > * { flex: 1 1 auto; width: 100%; min-width: 0; }
+  html .editor-header { gap: 8px; flex-wrap: nowrap !important; }
+  html .editor-header > label { flex: 1 1 auto; min-width: 0; margin: 0; }
+  html .editor-header > .row { flex: 0 0 auto; flex-wrap: nowrap !important; }
+}
+
+/* Popups whose labels wrap their field (<label>Name <input/></label>, e.g.
+   Delivery Rules): put the label text above a full-width field. */
+.modal label:has(> .input, > .input-field, > input:not([type="checkbox"]):not([type="radio"]), > select, > textarea),
+.mgr-form label:has(> .input, > .input-field, > input:not([type="checkbox"]):not([type="radio"]), > select, > textarea) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.modal label > .input,
+.modal label > .input-field,
+.mgr-form label > .input { width: 100%; }

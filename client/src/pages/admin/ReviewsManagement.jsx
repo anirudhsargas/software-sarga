@@ -25,6 +25,7 @@ function ReviewsManagement() {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
+  const [adding, setAdding] = useState(false); // "Add Review" form open
   const [form, setForm] = useState({ reviewer_name: '', rating: 5, review_text: '', source: 'manual', is_featured: false, is_active: true, sort_order: 0, review_date: '' });
   const [importing, setImporting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -62,6 +63,7 @@ function ReviewsManagement() {
         toast.success('Review created');
       }
       setEditing(null);
+      setAdding(false);
       setForm({ reviewer_name: '', rating: 5, review_text: '', source: 'manual', is_featured: false, is_active: true, sort_order: 0, review_date: '' });
       fetchReviews();
     } catch {
@@ -118,14 +120,14 @@ function ReviewsManagement() {
           <button className="btn btn-outline" onClick={handleImportGoogle} disabled={importing}>
             <RefreshCw size={14} className={importing ? 'spinning' : ''} /> {importing ? 'Importing...' : 'Import from Google'}
           </button>
-          <button className="btn btn-primary" onClick={() => { setEditing(null); setForm({ reviewer_name: '', rating: 5, review_text: '', source: 'manual', is_featured: false, is_active: true, sort_order: 0, review_date: '' }); }}>
+          <button className="btn btn-primary" onClick={() => { setEditing(null); setAdding(true); setForm({ reviewer_name: '', rating: 5, review_text: '', source: 'manual', is_featured: false, is_active: true, sort_order: 0, review_date: '' }); }}>
             <Plus size={14} /> Add Review
           </button>
         </div>
       </div>
 
       {/* Form */}
-      {(editing !== null || editing === null && form.reviewer_name) && (
+      {(editing !== null || adding) && (
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '12px', padding: '1.5rem', marginBottom: '1.5rem' }}>
           <h3 style={{ margin: '0 0 1rem' }}>{editing ? 'Edit Review' : 'New Review'}</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
@@ -171,7 +173,7 @@ function ReviewsManagement() {
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button className="btn btn-primary" onClick={handleSave}>{editing ? 'Update' : 'Create'}</button>
-            <button className="btn btn-ghost" onClick={() => { setEditing(null); setForm({ reviewer_name: '', rating: 5, review_text: '', source: 'manual', is_featured: false, is_active: true, sort_order: 0, review_date: '' }); }}>Cancel</button>
+            <button className="btn btn-ghost" onClick={() => { setEditing(null); setAdding(false); setForm({ reviewer_name: '', rating: 5, review_text: '', source: 'manual', is_featured: false, is_active: true, sort_order: 0, review_date: '' }); }}>Cancel</button>
           </div>
         </div>
       )}
