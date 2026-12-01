@@ -231,7 +231,7 @@ tbody td {
 /* ── Modals ── */
 [class*="modal"][class*="content"],
 [class*="modal-container"],
-[role="dialog"] {
+[role="dialog"]:not(.modal-backdrop):not(.modal-overlay):not([class*="overlay"]):not([class*="backdrop"]) {
   border-radius: var(--radius-modal, 20px);
   box-shadow: var(--shadow-xl);
 }
@@ -805,7 +805,8 @@ html:not(.dark) {
 
 /* Modals: full-width sheet on phones */
 @media (max-width: 640px) {
-  [role="dialog"]:not(.modal-backdrop),
+  /* Not on backdrops/overlays: those must stay full-screen. */
+  [role="dialog"]:not(.modal-backdrop):not(.modal-overlay):not([class*="overlay"]):not([class*="backdrop"]),
   .modal:not(.modal--profile-panel) {
     width: calc(100vw - 24px);
     max-width: calc(100vw - 24px);
