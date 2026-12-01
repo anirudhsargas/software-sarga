@@ -87,6 +87,11 @@ function createMailTransporter(options = {}) {
             pass: smtpPass
         },
         tls: { rejectUnauthorized: false },
+        // Keep the SMTP connection open and reuse it, so each email doesn't
+        // pay for a fresh TCP + TLS handshake + login (several seconds with Gmail).
+        pool: true,
+        maxConnections: 2,
+        maxMessages: 100,
         connectionTimeout: 10000, // 10s connection timeout
         socketTimeout: 12000,     // 12s socket timeout
         // Forces IPv4 - Render's IPv6 egress can't reach Gmail's IPv6 SMTP endpoint
@@ -153,6 +158,12 @@ async function sendEmail({ to, subject, html, text, from, replyTo, attachments }
             secure: fallbackPort === 465
         });
         info = await fallbackTransporter.sendMail(mailOptions);
+        // The fallback port works and the configured one doesn't: use it from now on,
+        // so later emails don't wait for the first port to time out again.
+        if (cachedTransporter && cachedTransporter !== fallbackTransporter) {
+            try { cachedTransporter.close(); } catch (_e) { /* ignore */ }
+        }
+        cachedTransporter = fallbackTransporter;
     }
     return info;
 }
