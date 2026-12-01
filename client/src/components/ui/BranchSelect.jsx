@@ -32,7 +32,7 @@ const BranchSelect = ({ children, className, style, unrestricted = false, ...pro
                 onClick={() => toast('Your account is restricted to your assigned branch.', { icon: '🔒' })}
                 title="Branch is restricted for your role"
             >
-                <span>Branch: <strong>{branchName}</strong></span>
+                <span className="readonly-branch__text"><span className="readonly-branch__label">Branch: </span><strong>{branchName}</strong></span>
                 <input type="hidden" name="branch_id" value={assignedBranchId || ''} />
             </div>
         );

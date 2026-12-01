@@ -1173,3 +1173,11 @@
   .cp-table-wrap td:nth-of-type(7)::before { content: "Balance"; }
   .cp-table-wrap td:nth-of-type(8)::before { content: "Actions"; }
 }
+
+/* Phones: one field per row (customer search, job select, etc.) */
+@media (max-width: 640px) {
+  .cp-form-grid,
+  .cp-form-grid--3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

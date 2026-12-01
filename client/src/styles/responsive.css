@@ -257,3 +257,199 @@ img, video { height: auto; }
   html .theme-visual-grid,
   html .catalogue-preview-stats { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   TOP APP BAR on phones / small tablets (≤ 768px)
+   Shown on every page. Several older rules (dashboard-redesign.css,
+   theme-polish.css) fight over it, so these use the
+   `html .global-appbar` prefix to win.
+   Layout: [☰] [🔍] [ branch pill — takes the free space ] [avatar]
+   ══════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  html .global-appbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-width: 0;
+  }
+  html .global-appbar .appbar-left,
+  html .global-appbar .appbar-center { flex: 0 0 auto; min-width: 0; max-width: none; gap: 8px; }
+  html .global-appbar .appbar-right {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+  }
+
+  /* The page itself shows its title, so the cut-off breadcrumb is dropped. */
+  html .global-appbar .appbar-breadcrumb { display: none; }
+
+  /* Search: a 40px icon button (still opens the search palette). */
+  html .global-appbar .appbar-search {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    padding: 0;
+    gap: 0;
+  }
+  html .global-appbar .appbar-search-placeholder,
+  html .global-appbar .appbar-kbd { display: none; }
+
+  /* Branch: one-line pill that shrinks and ends with "…" instead of overlapping. */
+  html .global-appbar .appbar-branch-switcher {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    height: 40px;
+    padding: 0 8px;
+    gap: 4px;
+    overflow: hidden;
+  }
+  html .global-appbar .appbar-branch-switcher > svg { flex: 0 0 auto; }
+  html .global-appbar .appbar-select {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    font-size: 14px !important;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  html .global-appbar .readonly-branch {
+    min-width: 0;
+    max-width: 100%;
+    padding: 0 4px !important;
+    border: 0 !important;
+    background: transparent !important;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  html .global-appbar .readonly-branch__text { overflow: hidden; text-overflow: ellipsis; }
+  html .global-appbar .readonly-branch__label { display: none; }
+
+  html .global-appbar .appbar-profile-trigger { flex: 0 0 auto; }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   PAGE FIXES — phones (≤ 640px)
+   Found by the full mobile audit of every admin page.
+   ══════════════════════════════════════════════════════════════════ */
+@media (max-width: 640px) {
+  /* Keyboard-shortcuts button: phones have no keyboard, and the round
+     button sat on top of page content in the bottom-right corner. */
+  html .shortcuts-help-trigger { display: none !important; }
+
+  /* Inventory: General / Paper / Consumables tabs were cut to "Gen…".
+     Stack icon over text so the full name fits. */
+  html .inv-tab {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: center;
+    gap: 6px;
+    padding: 10px 6px;
+    min-width: 0;
+  }
+  html .inv-tab-info { align-items: center; min-width: 0; }
+  html .inv-tab-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  html .inv-tab-count { font-size: 11px; }
+
+  /* Stock Hub: "New Movement" was clipped. Three equal tabs, text wraps. */
+  html .stock-hub-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  html .stock-hub-tab {
+    min-width: 0;
+    padding: 8px 6px;
+    font-size: 13px;
+    line-height: 1.2;
+    white-space: normal;
+    justify-content: center;
+    text-align: center;
+  }
+  html .stock-hub-tab svg { flex: 0 0 auto; }
+
+  /* Create Invoice stepper: only the current step shows its name;
+     the others are just numbered circles, so nothing becomes "C…". */
+  html .billing-step { min-width: 0; padding: 8px; }
+  html .billing-step:not(.billing-step--active) .billing-step-label,
+  html .billing-step:not(.billing-step--active) .billing-step-desc { display: none; }
+  html .billing-step--active { flex: 1 1 auto; }
+  html .billing-step--active .billing-step-label,
+  html .billing-step--active .billing-step-desc {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+@media (max-width: 640px) {
+  table[data-rsp-cards] tbody td select { width: auto; max-width: 60%; min-width: 0; }
+}
+
+/* Admin manager pages + generic search/filter rows on phones */
+@media (max-width: 640px) {
+  .mgr-filters > *,
+  .mgr-search { flex: 1 1 100%; max-width: 100%; width: 100%; }
+  .mgr-filters .input,
+  .mgr-filters select,
+  .mgr-filters input { width: 100%; min-width: 0 !important; }
+  .search-wrapper { flex: 1 1 100%; width: 100%; min-width: 0 !important; }
+}
+
+/* Blog CMS toolbar: search and status filter each take a full row */
+@media (max-width: 640px) {
+  html .table-toolbar { flex-direction: column; align-items: stretch; }
+  html .table-toolbar .search-box-modern,
+  html .table-toolbar .filter-group { width: 100%; max-width: none; }
+  html .table-toolbar .filter-group select { flex: 1 1 auto; min-width: 0; }
+}
+
+/* Generic filter bars (Sample Requests and others): one control per row */
+@media (max-width: 640px) {
+  html .filters-bar > * { flex: 1 1 100% !important; width: 100%; min-width: 0 !important; }
+}
+
+/* Translations filters: search and dropdowns one per row */
+@media (max-width: 640px) {
+  html .tr__filters > * { flex: 1 1 100% !important; width: 100%; min-width: 0 !important; }
+  html .tr__filters select,
+  html .tr__filters .input,
+  html .tr__filters .input-field { width: 100%; }
+
+  /* Blog CMS stats: icon + label together, number right under them; compact cards */
+  html .blog-metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+  html .blog-metrics-grid .metric-card {
+    padding: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+  html .blog-metrics-grid .metric-header {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 6px;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  html .blog-metrics-grid .metric-card h3 { font-size: 1.5rem; margin: 6px 0 0; }
+}
+
+/* Customer Details: KPI tiles two per row instead of one tall tile each */
+@media (max-width: 640px) {
+  html .cd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+  html .cd-kpi { padding: 12px; min-height: 0; }
+}

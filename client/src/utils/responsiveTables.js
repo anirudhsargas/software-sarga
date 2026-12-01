@@ -13,14 +13,24 @@
 //
 // Opt out per table with <table data-no-cards> (keeps a scrolling table).
 
-const EDITABLE = 'input:not([type="checkbox"]):not([type="radio"]), select, textarea, [contenteditable="true"]';
+// Typing fields keep a table as a table (line-item editors etc.). A <select>
+// (e.g. a status dropdown in each row) works fine inside a card, so it doesn't.
+const EDITABLE = 'input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), textarea, [contenteditable="true"]';
 
 function headerLabels(table) {
   const headRow = table.tHead && table.tHead.rows[table.tHead.rows.length - 1];
   if (!headRow) return null;
   const labels = [];
   for (const th of headRow.cells) {
-    const text = (th.getAttribute('aria-label') || th.textContent || '').replace(/\s+/g, ' ').trim();
+    // Priority: data-label, aria-label, then the header text without any
+    // buttons/controls inside it (e.g. "Default / All / None" bulk buttons).
+    let text = th.getAttribute('data-label') || th.getAttribute('aria-label');
+    if (text == null) {
+      const clone = th.cloneNode(true);
+      clone.querySelectorAll('button, select, input, [role="button"]').forEach((n) => n.remove());
+      text = clone.textContent || '';
+    }
+    text = text.replace(/\s+/g, ' ').trim();
     const span = th.colSpan || 1;
     for (let i = 0; i < span; i++) labels.push(text);
   }
@@ -63,7 +73,9 @@ function processTable(table) {
           // cells in the middle of data rows aren't.
           if (row.cells.length > 1) cardable = false;
         }
-        const label = labels[col] || '';
+        // A cell spanning the whole row (empty state, group header) gets no label.
+        const fullRow = row.cells.length === 1 && (cell.colSpan || 1) > 1;
+        const label = fullRow ? '' : (labels[col] || '');
         if (cell.getAttribute('data-label') !== label) cell.setAttribute('data-label', label);
         col += cell.colSpan || 1;
       }

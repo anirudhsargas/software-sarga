@@ -115,7 +115,7 @@ const RolePermissions = () => {
                             <tr>
                                 <th scope="col" className="rp-module-col">Module</th>
                                 {CONFIGURABLE_ROLES.map(role => (
-                                    <th scope="col" key={role}>
+                                    <th scope="col" key={role} data-label={role}>
                                         <div className="rp-role-head">
                                             <span>{role}</span>
                                             <span className="rp-count">

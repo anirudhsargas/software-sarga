@@ -21,6 +21,12 @@
   --space-12: 12px;
   --space-14: 14px;
   --space-16: 16px;
+  /* Named aliases (used by BlogCMS.css / PaymentVerification.css; were undefined = 0) */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 20px;
+  --space-xl: 32px;
   --space-18: 18px;
   --space-20: 20px;
   --space-22: 22px;
@@ -58,6 +64,15 @@
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 16px;
+  /* Aliases used by page stylesheets that were never defined (so they resolved to nothing) */
+  --radius: var(--radius-md);
+  --text-md: var(--text-base);
+  --bg-1: var(--surface);
+  --bg-3: var(--surface-2);
+  --border-hover: var(--text-muted);
+  --shadow-2xs: 0 1px 1px rgba(0, 0, 0, 0.04);
+  --success-soft: color-mix(in srgb, var(--success) 12%, transparent);
+  --success-alpha: color-mix(in srgb, var(--success) 18%, transparent);
   --radius-xl: 20px;
   --radius-2xl: 24px;
   --radius-full: 9999px;
@@ -1262,6 +1277,60 @@ tbody tr:last-child td { border-bottom: none; }
   border-color: var(--ring);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent);
 }
+
+/* ── `.input` ──
+   The admin pages (Artwork, Pickup Bookings, Portfolio, Promotions, Reviews,
+   Delivery Rules, Blog CMS, CCTV, quick-billing shortcuts) use className="input",
+   which was never defined, so those fields fell back to raw browser styling.
+   Same look as .input-field, but it doesn't force full width (several of those
+   pages set their own widths inline). */
+.input {
+  max-width: 100%;
+  padding: 9px 14px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-input);
+  background: var(--input-bg);
+  color: var(--input-text);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  box-shadow: var(--input-shadow, 0 1px 2px rgba(0,0,0,0.03));
+  min-height: var(--input-height, 40px);
+  outline: none;
+  font-family: inherit;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+.input:hover { border-color: var(--text-muted); }
+.input:focus,
+.input:focus-visible {
+  outline: none;
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent);
+}
+.input::placeholder { color: var(--text-muted); }
+
+/* ── Search box with a leading icon ──
+   .search-wrapper / .search-icon were only styled inside two page stylesheets,
+   so on other pages (Design Bookings, Translations…) the icon sat on its own
+   line above the box. */
+.search-wrapper { position: relative; min-width: 0; }
+.search-wrapper > .search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.search-wrapper > .search-icon ~ input { padding-left: 38px; width: 100%; }
+
+/* ── Admin "manager" pages layout (.mgr-*) ──
+   Previously only defined under .portfolio-mgr in PortfolioManager.css,
+   but Pickup Bookings and others use the same classes. */
+.mgr-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.mgr-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.mgr-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--input-border, var(--border)); border-radius: var(--radius-input, 8px); background: var(--input-bg, var(--surface)); padding: 0 12px; max-width: 400px; min-width: 0; color: var(--text-muted); }
+.mgr-search input, .mgr-search .input { border: 0 !important; box-shadow: none !important; background: transparent; flex: 1; min-width: 0; padding-left: 0; outline: none; }
+.mgr-table-wrap { overflow-x: auto; }
 
 .input-field--icon { padding-left: 40px; }
 .input-field--icon-left { padding-left: 40px; }

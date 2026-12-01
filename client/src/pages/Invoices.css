@@ -821,10 +821,12 @@
     align-items: stretch;
   }
   .inv-filters__search {
+    flex: 0 0 auto; /* in a column, a 200px flex-basis would become 200px of height */
     min-width: 0;
     width: 100%;
   }
   .inv-filters__date {
+    flex: 0 0 auto;
     min-width: 0;
     width: 100%;
   }

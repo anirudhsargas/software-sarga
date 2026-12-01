@@ -541,7 +541,7 @@ const StaffManagement = () => {
                         id="staff-search-input"
                         type="text"
                         className="staff-search-input"
-                        placeholder="Search staff by name or role\u2026"
+                        placeholder="Search staff by name or role…"
                         value={searchInput}
                         onChange={e => setSearchInput(e.target.value)}
                     />

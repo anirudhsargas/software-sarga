@@ -125,7 +125,7 @@ const PaymentVerification = () => {
               <div className="pv-stat-info">
                 <span className="pv-stat-label">{cfg.label}</span>
                 <span className="pv-stat-count">{s.count}</span>
-                <span className="pv-stat-amount">₹{fmt(s.amount)}</span>
+                <span className="pv-stat-amount">{fmt(s.amount)}</span>
               </div>
             </button>
           );
@@ -195,7 +195,7 @@ const PaymentVerification = () => {
 
                   {/* Right: amount + status */}
                   <div className="pv-card-right">
-                    <div className="pv-card-amount">₹{fmt(p.advance_paid)}</div>
+                    <div className="pv-card-amount">{fmt(p.advance_paid)}</div>
                     <div className="pv-card-status" style={{ color: cfg.color, background: cfg.bg }}>
                       <Icon size={13} /> {cfg.label}
                     </div>
@@ -212,25 +212,25 @@ const PaymentVerification = () => {
                     <div className="pv-expand-grid">
                       <div className="pv-expand-item">
                         <span className="pv-expand-label">Bill Amount</span>
-                        <span className="pv-expand-value">₹{fmt(p.total_amount)}</span>
+                        <span className="pv-expand-value">{fmt(p.total_amount)}</span>
                       </div>
                       <div className="pv-expand-item">
                         <span className="pv-expand-label">Paid</span>
-                        <span className="pv-expand-value pv-text-success">₹{fmt(p.advance_paid)}</span>
+                        <span className="pv-expand-value pv-text-success">{fmt(p.advance_paid)}</span>
                       </div>
                       <div className="pv-expand-item">
                         <span className="pv-expand-label">Balance</span>
-                        <span className={`pv-expand-value ${Number(p.balance_amount) > 0 ? 'pv-text-error' : 'pv-text-success'}`}>₹{fmt(p.balance_amount)}</span>
+                        <span className={`pv-expand-value ${Number(p.balance_amount) > 0 ? 'pv-text-error' : 'pv-text-success'}`}>{fmt(p.balance_amount)}</span>
                       </div>
                       {p.payment_method === 'Both' && (
                         <>
                           <div className="pv-expand-item">
                             <span className="pv-expand-label">Cash</span>
-                            <span className="pv-expand-value">₹{fmt(p.cash_amount)}</span>
+                            <span className="pv-expand-value">{fmt(p.cash_amount)}</span>
                           </div>
                           <div className="pv-expand-item">
                             <span className="pv-expand-label">UPI</span>
-                            <span className="pv-expand-value">₹{fmt(p.upi_amount)}</span>
+                            <span className="pv-expand-value">{fmt(p.upi_amount)}</span>
                           </div>
                         </>
                       )}

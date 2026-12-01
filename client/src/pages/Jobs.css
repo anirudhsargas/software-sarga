@@ -978,3 +978,12 @@
   color: var(--text);
   background: var(--surface-2);
 }
+
+/* Phones: the filter bar stacks vertically, so the search box must size to its
+   content. (The 260px flex-basis above would otherwise become 260px of height.) */
+@media (max-width: 768px) {
+  .jobs-search {
+    flex: 0 0 auto !important;
+    width: 100%;
+  }
+}
