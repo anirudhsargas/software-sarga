@@ -216,71 +216,76 @@ const JobDetail = () => {
     const isFrontOffice = userRole === 'Front Office';
     const canAssign = ROLES_CAN_ASSIGN.includes(userRole);
 
+    const applyJobDetails = (details) => {
+        setData(details);
+        const logs = details.paper_logs || [];
+        setPaperLogs(logs);
+        const req = details.job?.required_sheets || 0;
+        const used = logs.reduce((sum, log) => sum + (log.sheets_used || 0), 0);
+        const wasted = logs.reduce((sum, log) => sum + (log.sheets_wasted || 0), 0);
+        setPaperSummary({
+            required_sheets: req,
+            used_sheets: used + wasted,
+            waste_sheets: wasted,
+            waste_percent: req > 0 ? ((wasted / req) * 100).toFixed(1) : '0'
+        });
+    };
+
     const fetchJob = async () => {
+        let local = null;
         try {
             setLoading(true);
-            const details = await localDb.getJobDetails(id);
-            if (details) {
-                setData(details);
-                setPaperLogs(details.paper_logs || []);
-                // Simple summary calculation if not provided by backend
-                const req = details.job?.required_sheets || 0;
-                const used = (details.paper_logs || []).reduce((sum, log) => sum + (log.sheets_used || 0), 0);
-                const wasted = (details.paper_logs || []).reduce((sum, log) => sum + (log.sheets_wasted || 0), 0);
-                setPaperSummary({
-                    required_sheets: req,
-                    used_sheets: used + wasted,
-                    waste_sheets: wasted,
-                    waste_percent: req > 0 ? ((wasted / req) * 100).toFixed(1) : '0'
-                });
-            } else {
-                // Fallback: try server when not present in local IndexedDB
-                try {
-                    const resp = await api.get(`/jobs/${id}`);
-                    const srv = resp.data || {};
-                    if (srv && srv.job) {
-                        setData({
-                            job: srv.job,
-                            assignments: srv.assignments || [],
-                            paper_logs: srv.paper_logs || [],
-                            designs: srv.designs || [],
-                            proofs: srv.proofs || [],
-                            payments: srv.payments || [],
-                            statusHistory: srv.statusHistory || []
-                        });
-                        // Cache the server job locally for offline availability
-                        try {
-                            await localDb.cacheJob(srv.job);
-                            // also cache related details if helper exists
-                            if (srv.assignments || srv.paper_logs || srv.designs || srv.proofs) {
-                                if (typeof localDb.cacheJobDetails === 'function') {
-                                    try { await localDb.cacheJobDetails(srv.job.id, { assignments: srv.assignments, paper_logs: srv.paper_logs, designs: srv.designs, proofs: srv.proofs }); } catch {}
-                                }
-                            }
-                        } catch {
-                            // caching failure shouldn't block UI
+            // 1. Show the cached copy immediately (works offline).
+            try {
+                local = await localDb.getJobDetails(id);
+            } catch (e) {
+                console.warn('Local job lookup failed:', e);
+            }
+            if (local) {
+                applyJobDetails(local);
+                setLoading(false);
+            }
+
+            // 2. Always refresh from the server. The cached copy can be stale
+            //    (e.g. a payment recorded since) or partial (the jobs list caches
+            //    rows without advance_paid / customer_id), which made Balance Due
+            //    and Record Payment wrong.
+            try {
+                const resp = await api.get(`/jobs/${id}`);
+                const srv = resp.data || {};
+                if (srv && srv.job) {
+                    applyJobDetails({
+                        job: srv.job,
+                        assignments: srv.assignments || local?.assignments || [],
+                        paper_logs: srv.paper_logs || local?.paper_logs || [],
+                        designs: srv.designs || local?.designs || [],
+                        proofs: srv.proofs || local?.proofs || [],
+                        payments: srv.payments || [],
+                        statusHistory: srv.statusHistory || []
+                    });
+                    setError(null);
+                    // Keep the local cache fresh for offline use and other pages.
+                    try {
+                        await localDb.cacheJob(srv.job);
+                        if (typeof localDb.cacheJobDetails === 'function' && (srv.assignments || srv.paper_logs || srv.designs || srv.proofs)) {
+                            try { await localDb.cacheJobDetails(srv.job.id, { assignments: srv.assignments, paper_logs: srv.paper_logs, designs: srv.designs, proofs: srv.proofs }); } catch { /* ignore */ }
                         }
-                        setPaperLogs(srv.paper_logs || []);
-                        const req = srv.job?.required_sheets || 0;
-                        const used = (srv.paper_logs || []).reduce((sum, log) => sum + (log.sheets_used || 0), 0);
-                        const wasted = (srv.paper_logs || []).reduce((sum, log) => sum + (log.sheets_wasted || 0), 0);
-                        setPaperSummary({
-                            required_sheets: req,
-                            used_sheets: used + wasted,
-                            waste_sheets: wasted,
-                            waste_percent: req > 0 ? ((wasted / req) * 100).toFixed(1) : '0'
-                        });
-                    } else {
-                        setError('Job not found locally');
+                    } catch {
+                        // caching failure shouldn't block UI
                     }
-                } catch (e) {
+                } else if (!local) {
+                    setError('Job not found');
+                }
+            } catch (e) {
+                // Offline or server error: keep showing the cached copy if we have one.
+                if (!local) {
                     if (e?.response?.status === 404) setError('Job not found');
                     else setError('Failed to load job details');
                 }
             }
         } catch (err) {
             console.error('Failed to load job details:', err);
-            setError('Failed to load job details');
+            if (!local) setError('Failed to load job details');
         } finally {
             setLoading(false);
         }
@@ -697,7 +702,11 @@ const JobDetail = () => {
     const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
     const fmtDateTime = (d) => d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
-    const balance = Number(job.balance_amount || 0);
+    // Prefer the stored balance; if it's missing (partial cached row), derive it.
+    const rawBalance = job.balance_amount != null && job.balance_amount !== ''
+        ? Number(job.balance_amount)
+        : Number(job.total_amount || 0) - Number(job.advance_paid || 0);
+    const balance = Number.isFinite(rawBalance) && rawBalance >= 1 ? rawBalance : 0;
     const statusColor = statusColors[job.status] || 'var(--muted)';
     const _payColor = paymentColors[job.payment_status] || 'var(--muted)';
 
@@ -751,7 +760,10 @@ const JobDetail = () => {
                                         customer_name: job.customer_name,
                                         customer_mobile: job.customer_mobile,
                                         job_id: job.id,
-                                        amount: job.balance_amount
+                                        job_number: job.job_number,
+                                        job_name: job.job_name,
+                                        branch_id: job.branch_id,
+                                        amount: balance
                                     }
                                 });
                             }}
@@ -802,7 +814,7 @@ const JobDetail = () => {
                                     })(),
                                     payment: {
                                         advancePaid: job.advance_paid || 0,
-                                        balance: job.balance_amount || 0,
+                                        balance,
                                         methods: job.payment_mode || 'Cash',
                                     },
                                     jobs: [{ job_number: job.job_number }],
@@ -881,7 +893,7 @@ const JobDetail = () => {
                     )}
 
                     {/* Authorize Credit Delivery Button */}
-                    {Number(job.balance_amount || 0) > 0 && job.status === 'Completed' && ['admin', 'accountant', 'front office'].includes(String(userRole || '').toLowerCase()) && (
+                    {balance > 0 && job.status === 'Completed' && ['admin', 'accountant', 'front office'].includes(String(userRole || '').toLowerCase()) && (
                         <button
                             className="btn"
                             onClick={() => {
@@ -1657,7 +1669,7 @@ const JobDetail = () => {
                         </p>
                         
                         <div className="alert alert--warning" style={{ margin: '12px 0', padding: '12px', borderLeft: '4px solid var(--warning)', background: 'var(--warning-bg)' }}>
-                            <strong style={{ color: 'var(--warning)' }}>Outstanding Balance: {fmt(job.balance_amount)}</strong>
+                            <strong style={{ color: 'var(--warning)' }}>Outstanding Balance: {fmt(balance)}</strong>
                         </div>
 
                         <div className="form-group">
