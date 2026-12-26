@@ -56,16 +56,19 @@ export const calculateProductPrice = ({
 
       // Slabs are per-unit only if an explicit per-unit rate (unit_rate) is provided
       const firstSlab = sortedSlabs[0];
-      const isPerUnitSlab =
-        Number(firstSlab?.unit_rate) > 0 ||
-        (Number(firstSlab?.min_qty) <= 1 && Number(firstSlab?.base_value) > 0 && Number(firstSlab?.base_value) < 15 && Number(firstSlab?.unit_rate || 0) > 0);
+      // An explicit basis takes precedence; retain the legacy heuristic for
+      // products that have not yet been configured.
+      const isPerUnitSlab = product.pricing_basis === 'per_piece' ||
+        (product.pricing_basis !== 'batch_total' && Number(firstSlab?.unit_rate) > 0);
 
       if (isPerUnitSlab) {
         // Find highest slab where qty >= min_qty
         const matchingSlab =
           [...sortedSlabs].reverse().find((s) => qty >= Number(s.min_qty)) || sortedSlabs[0];
         slabForDS = matchingSlab;
-        const rate = resolveUnitRate(matchingSlab);
+        const rate = product.pricing_basis === 'per_piece' && !isDoubleSide && !isOffset
+          ? Number(matchingSlab.base_value) || 0
+          : resolveUnitRate(matchingSlab);
         unit_price = rate;
         total = rate * qty;
       } else {
@@ -161,7 +164,8 @@ export const calculateProductPrice = ({
   // Offset rate for flat batch slabs — REPLACES base total (flat batch amount, same concept as base_value)
   if (product.calculation_type === 'Slab' && isOffset) {
     const firstSlab = (product.slabs || [])[0];
-    const isPerUnitSlab = Number(firstSlab?.unit_rate) > 0;
+    const isPerUnitSlab = product.pricing_basis === 'per_piece' ||
+      (product.pricing_basis !== 'batch_total' && Number(firstSlab?.unit_rate) > 0);
     if (!isPerUnitSlab) {
       const offsetRate = Number(slabForDS?.offset_unit_rate);
       if (offsetRate > 0) {

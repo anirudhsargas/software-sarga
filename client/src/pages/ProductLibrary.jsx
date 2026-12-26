@@ -31,6 +31,7 @@ import ImageCropModal from '../components/ImageCropModal';
 import VendorModal from '../components/VendorModal';
 import CatalogueModal from '../components/CatalogueModal';
 import PageContainer from '../components/ui/PageContainer';
+import WebsiteGalleryManager from '../components/WebsiteGalleryManager';
 
 const getProductDisplayPrice = (prod) => {
     if (!prod) return null;
@@ -52,6 +53,34 @@ const getProductDisplayPrice = (prod) => {
     }
     return !isNaN(sellPrice) && sellPrice > 0 ? sellPrice : null;
 };
+
+function WebsiteCategorySettings({ kind, id }) {
+    const [value, setValue] = useState(null);
+    const [error, setError] = useState('');
+    const [saving, setSaving] = useState(false);
+    useEffect(() => {
+        let cancelled = false; setValue(null); setError('');
+        if (!id) return () => { cancelled = true; };
+        api.get(`/website/admin/categories/${kind}/${id}`).then(({ data }) => { if (!cancelled) setValue(data); })
+            .catch(() => { if (!cancelled) setError('Website category settings are unavailable.'); });
+        return () => { cancelled = true; };
+    }, [kind, id]);
+    const save = async () => {
+        if (!value) return;
+        setSaving(true);
+        try { await api.put(`/website/admin/categories/${kind}/${id}`, value); toast.success('Website category saved'); }
+        catch (err) { toast.error(err.response?.data?.message || 'Could not save website category'); }
+        finally { setSaving(false); }
+    };
+    return <div className="stack-sm" style={{ marginTop: 16 }}>
+        <h4>Website {kind === 'category' ? 'category' : 'sub-category'}</h4>
+        <p>Leave the name blank to use the software name. These changes appear only on the website.</p>
+        {error && <p role="alert">{error}</p>}
+        {value && <><label className="label">Public name<input className="input-field" maxLength={150} value={value.public_name} onChange={e => setValue({ ...value, public_name:e.target.value })} /></label>
+            <label className="label">Public description<textarea className="input-field" maxLength={2000} value={value.public_description} onChange={e => setValue({ ...value, public_description:e.target.value })} /></label>
+            <button type="button" className="btn btn-ghost" disabled={saving} onClick={save}>Save website {kind}</button></>}
+    </div>;
+}
 
 const SortableItem = React.memo(({ id, children, className, disabled, _index, ...props }) => {
     const {
@@ -157,6 +186,10 @@ const ProductLibrary = () => {
     const [editLoading, setEditLoading] = useState(null);
     const [saveLoading, setSaveLoading] = useState(false);
     const [imageRequestSubmitting, setImageRequestSubmitting] = useState(false);
+    const [websiteSettings, setWebsiteSettings] = useState(null);
+    const [websiteSettingsError, setWebsiteSettingsError] = useState('');
+    const [websiteSettingsSaving, setWebsiteSettingsSaving] = useState(false);
+    const [savedWebsiteGallery, setSavedWebsiteGallery] = useState('');
     const [pendingImageRequests, setPendingImageRequests] = useState([]);
     const [loadingPendingImageRequests, setLoadingPendingImageRequests] = useState(false);
     const [pendingUpdateRequests, setPendingUpdateRequests] = useState([]);
@@ -187,6 +220,7 @@ const ProductLibrary = () => {
         company_code: '',
         size: '',
         calculation_type: 'Normal',
+        pricing_basis: '',
         description: '',
         has_paper_rate: false,
         paper_rate: 0,
@@ -221,6 +255,30 @@ const ProductLibrary = () => {
         fetchHierarchy();
         fetchVendors();
     }, []);
+
+    useEffect(() => {
+        let cancelled = false;
+        setWebsiteSettings(null);
+        setSavedWebsiteGallery('');
+        setWebsiteSettingsError('');
+        if (!showProdModal || !isEditing || !editId || !['Admin', 'Accountant', 'Designer'].includes(normalizedRole)) return () => { cancelled = true; };
+        api.get(`/website/admin/products/${editId}`).then(({ data }) => {
+            if (!cancelled) { setWebsiteSettings({ ...data, published: !!data.published, show_estimate: !!data.show_estimate, allow_double_side: !!data.allow_double_side }); setSavedWebsiteGallery(data.gallery_url || ''); }
+        }).catch(() => { if (!cancelled) setWebsiteSettingsError('Website settings are unavailable.'); });
+        return () => { cancelled = true; };
+    }, [showProdModal, isEditing, editId, normalizedRole]);
+
+    const saveWebsiteSettings = async () => {
+        if (!websiteSettings || !editId) return;
+        setWebsiteSettingsSaving(true);
+        try {
+            await api.put(`/website/admin/products/${editId}`, websiteSettings);
+            setSavedWebsiteGallery(websiteSettings.gallery_url || '');
+            toast.success('Website settings saved');
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Could not save website settings');
+        } finally { setWebsiteSettingsSaving(false); }
+    };
 
     useEffect(() => {
         const unsub = onSocketEvent('productDeleted', () => {
@@ -690,6 +748,7 @@ const ProductLibrary = () => {
             company_code: '',
             size: '',
             calculation_type: 'Normal',
+            pricing_basis: '',
             description: '',
             has_paper_rate: false,
             paper_rate: 0,
@@ -855,6 +914,7 @@ const ProductLibrary = () => {
             formData.append('company_code', newProduct.company_code || '');
             formData.append('size', newProduct.size || '');
             formData.append('calculation_type', newProduct.calculation_type);
+            formData.append('pricing_basis', newProduct.pricing_basis || '');
             formData.append('description', newProduct.description || '');
             formData.append('has_paper_rate', newProduct.has_paper_rate);
             formData.append('paper_rate', newProduct.paper_rate);
@@ -955,6 +1015,7 @@ const ProductLibrary = () => {
             formData.append('company_code', newProduct.company_code || '');
             formData.append('size', newProduct.size || '');
             formData.append('calculation_type', newProduct.calculation_type);
+            formData.append('pricing_basis', newProduct.pricing_basis || '');
             formData.append('description', newProduct.description || '');
             formData.append('has_paper_rate', newProduct.has_paper_rate);
             formData.append('paper_rate', newProduct.paper_rate);
@@ -1195,6 +1256,7 @@ const ProductLibrary = () => {
                 company_code: prod.company_code || (prod.company_name || '').replace(/[^A-Z0-9]/gi, '').substring(0, 3).toUpperCase(),
                 size: prod.size || '',
                 calculation_type: prod.calculation_type,
+                pricing_basis: prod.pricing_basis || '',
                 description: prod.description || '',
                 has_paper_rate: !!prod.has_paper_rate,
                 paper_rate: prod.paper_rate,
@@ -1420,6 +1482,7 @@ const ProductLibrary = () => {
                 company_code: prod.company_code || '',
                 size: prod.size || '',
                 calculation_type: prod.calculation_type,
+                pricing_basis: prod.pricing_basis || '',
                 description: prod.description || '',
                 has_paper_rate: !!prod.has_paper_rate,
                 paper_rate: prod.paper_rate,
@@ -3081,6 +3144,17 @@ onClick={() => { setProductSearch(''); setFilterVendor('all'); setFilterCalcType
 
                                     {newProduct.calculation_type === 'Slab' && (
                                         <div>
+                                            <label className="label">Slab price basis</label>
+                                            <select className="input-field" value={newProduct.pricing_basis || ''} onChange={e => setNewProduct({ ...newProduct, pricing_basis: e.target.value })}>
+                                                <option value="">Existing behavior (not configured)</option>
+                                                <option value="per_piece">Per piece</option>
+                                                <option value="batch_total">Total for the batch</option>
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {newProduct.calculation_type === 'Slab' && (
+                                        <div>
                                             <label className="label" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
                                                 <input
                                                     type="checkbox"
@@ -3117,6 +3191,27 @@ onClick={() => { setProductSearch(''); setFilterVendor('all'); setFilterCalcType
                                     </div>
                                 </div>
                             </div>
+                            )}
+
+                            {isEditing && ['Admin', 'Accountant', 'Designer'].includes(normalizedRole) && (
+                                <section className="product-form-section" style={{ padding: '24px', marginBottom: '24px', border: '1px solid var(--border)', borderRadius: '16px' }}>
+                                    <h3>Website publication</h3>
+                                    <p>Only the public name and description below will be shared with the website.</p>
+                                    {websiteSettingsError && <p role="alert">{websiteSettingsError}</p>}
+                                    {websiteSettings && <div className="stack-sm">
+                                        <label className="label">Public product name<input className="input-field" maxLength={150} value={websiteSettings.public_name} onChange={e => setWebsiteSettings({ ...websiteSettings, public_name: e.target.value })} /></label>
+                                        <label className="label">Public description<textarea className="input-field" maxLength={2000} value={websiteSettings.public_description} onChange={e => setWebsiteSettings({ ...websiteSettings, public_description: e.target.value })} /></label>
+                                        <label><input type="checkbox" checked={websiteSettings.gallery_url === '/models?product=' + editId} onChange={e => setWebsiteSettings({ ...websiteSettings, gallery_url: e.target.checked ? '/models?product=' + editId : '' })} /> Use a model gallery for this product</label>
+                                        {websiteSettings.gallery_url !== '/models?product=' + editId && <label className="label">Existing wedding gallery link (optional)<input className="input-field" maxLength={200} placeholder="/wedding-cards?category=one-eighth-multi" value={websiteSettings.gallery_url || ''} onChange={e => setWebsiteSettings({ ...websiteSettings, gallery_url: e.target.value })} /></label>}
+                                        <label><input type="checkbox" checked={websiteSettings.published} onChange={e => setWebsiteSettings({ ...websiteSettings, published: e.target.checked })} /> Publish product</label>
+                                        <label><input type="checkbox" checked={websiteSettings.show_estimate} onChange={e => setWebsiteSettings({ ...websiteSettings, show_estimate: e.target.checked })} /> Allow customer estimates</label>
+                                        <label><input type="checkbox" checked={websiteSettings.allow_double_side} onChange={e => setWebsiteSettings({ ...websiteSettings, allow_double_side: e.target.checked })} /> Offer double-sided estimates</label>
+                                        <button type="button" className="btn btn-primary" onClick={saveWebsiteSettings} disabled={websiteSettingsSaving}>Save website settings</button>
+                                        <WebsiteCategorySettings kind="category" id={selectedCatId} />
+                                        <WebsiteCategorySettings kind="subcategory" id={selectedSubId} />
+                                        <WebsiteGalleryManager galleryUrl={savedWebsiteGallery} productId={editId} />
+                                    </div>}
+                                </section>
                             )}
 
                             <div className="stack-sm">

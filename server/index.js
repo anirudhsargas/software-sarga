@@ -426,6 +426,7 @@ app.use([
     '/api/vendor-invoices',
     '/api/inventory',
     '/api/products',
+    '/api/website',
     '/api/paperInventory',
     '/api/consumablesInventory',
     '/api/cutting-jobs',
@@ -467,6 +468,7 @@ registerRoute('designWorkspace', '/api', () => require('./routes/designWorkspace
 registerRoute('scheduleManagement', '/api/schedules', () => require('./routes/scheduleManagement'));
 registerRoute('jobs', '/api', () => require('./routes/jobs').router);
 registerRoute('products', '/api', () => require('./routes/products')(upload, removeUploadFile));
+registerRoute('websiteCatalog', '/api', () => require('./routes/websiteCatalog'));
 registerRoute('paperInventory', '/api/paperInventory', () => require('./routes/paperInventory'));
 registerRoute('consumablesInventory', '/api', () => require('./routes/consumablesInventory'));
 registerRoute('inventory', '/api', () => require('./routes/inventory'));
