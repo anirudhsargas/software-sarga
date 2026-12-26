@@ -723,6 +723,7 @@ module.exports = (upload, removeUploadFile) => {
     // Add Product with Slabs and Extras
     router.post('/products', authenticateToken, authorizeRoles('Admin', 'Accountant', 'Designer', 'Front Office'), upload.single('image'), async (req, res) => {
         const { subcategory_id, name, product_code, calculation_type, description, inventory_item_id, isPhysicalProduct, company_name, company_code, size, extraInv } = req.body;
+        if (req.body.pricing_basis && !['per_piece', 'batch_total'].includes(req.body.pricing_basis)) return res.status(400).json({ message: 'Invalid pricing basis' });
         const slabs = typeof req.body.slabs === 'string' ? JSON.parse(req.body.slabs) : req.body.slabs;
         const extras = typeof req.body.extras === 'string' ? JSON.parse(req.body.extras) : req.body.extras;
         const parsedExtraInv = typeof extraInv === 'string' ? JSON.parse(extraInv) : (extraInv || {});
@@ -806,6 +807,10 @@ module.exports = (upload, removeUploadFile) => {
                 [subcategory_id, String(name).trim(), product_code || null, company_name || null, company_code || null, size || null, calculation_type, description, imageUrl, has_paper_rate === 'true' || has_paper_rate === 1 || has_paper_rate === '1' ? 1 : 0, Number(paper_rate) || 0, has_double_side_rate === 'true' || has_double_side_rate === 1 || has_double_side_rate === '1' ? 1 : 0, nextPos, inventory_item_id || null, isPhysicalProduct === 'true' || isPhysicalProduct === 1 || isPhysicalProduct === '1' ? 1 : 0]
             );
             const productId = prodResult.insertId;
+
+            if (req.body.pricing_basis) {
+                await connection.query('UPDATE sarga_products SET pricing_basis = ? WHERE id = ?', [req.body.pricing_basis, productId]);
+            }
 
             if (slabs && slabs.length > 0) {
                 for (const slab of slabs) {
@@ -919,6 +924,7 @@ module.exports = (upload, removeUploadFile) => {
         }
 
         const { subcategory_id, name, product_code, company_name, company_code, size, calculation_type, description, has_paper_rate, paper_rate, has_double_side_rate, inventory_item_id, isPhysicalProduct, extraInv } = req.body;
+        if (req.body.pricing_basis && !['per_piece', 'batch_total'].includes(req.body.pricing_basis)) return res.status(400).json({ message: 'Invalid pricing basis' });
         const slabs = typeof req.body.slabs === 'string' ? JSON.parse(req.body.slabs) : req.body.slabs;
         const extras = typeof req.body.extras === 'string' ? JSON.parse(req.body.extras) : req.body.extras;
         const parsedExtraInv = typeof extraInv === 'string' ? JSON.parse(extraInv) : (extraInv || {});
@@ -1013,6 +1019,7 @@ module.exports = (upload, removeUploadFile) => {
                     company_code: company_code !== undefined ? company_code : product.company_code,
                     size: size !== undefined ? size : product.size,
                     calculation_type: calculation_type !== undefined ? calculation_type : product.calculation_type,
+                    pricing_basis: req.body.pricing_basis !== undefined ? (req.body.pricing_basis || null) : product.pricing_basis,
                     description: description !== undefined ? description : product.description,
                     has_paper_rate: has_paper_rate !== undefined ? (has_paper_rate === 'true' || has_paper_rate === 1 || has_paper_rate === '1') : product.has_paper_rate,
                     paper_rate: paper_rate !== undefined ? Number(paper_rate) : product.paper_rate,
@@ -1055,6 +1062,9 @@ module.exports = (upload, removeUploadFile) => {
                 "UPDATE sarga_products SET subcategory_id = ?, name = ?, product_code = ?, company_name = ?, company_code = ?, size = ?, calculation_type = ?, description = ?, image_url = ?, has_paper_rate = ?, paper_rate = ?, has_double_side_rate = ?, inventory_item_id = ?, is_physical_product = ? WHERE id = ?",
                 [subcategory_id, String(name).trim(), product_code || null, company_name || null, company_code || null, size || null, calculation_type, description, imageUrl, has_paper_rate === 'true' || has_paper_rate === 1 || has_paper_rate === '1' ? 1 : 0, Number(paper_rate) || 0, has_double_side_rate === 'true' || has_double_side_rate === 1 || has_double_side_rate === '1' ? 1 : 0, inventory_item_id || null, isPhysicalProduct === 'true' || isPhysicalProduct === 1 || isPhysicalProduct === '1' ? 1 : 0, id]
             );
+            if (req.body.pricing_basis !== undefined) {
+                await connection.query('UPDATE sarga_products SET pricing_basis = ? WHERE id = ?', [req.body.pricing_basis || null, id]);
+            }
 
             // Update Slabs: DELETE and bulk INSERT
             await connection.query("DELETE FROM sarga_product_slabs WHERE product_id = ?", [id]);
@@ -1588,7 +1598,7 @@ module.exports = (upload, removeUploadFile) => {
                     proposedData = Object.assign(proposedData, typeof req.body.proposed_data === 'string' ? JSON.parse(req.body.proposed_data) : req.body.proposed_data);
                 } else {
                     // Copy common fields
-                    const fields = ['subcategory_id','name','product_code','company_name','company_code','size','calculation_type','description','has_paper_rate','paper_rate','has_double_side_rate','inventory_item_id','is_physical_product','slabs','extras','links','extraInv'];
+                    const fields = ['subcategory_id','name','product_code','company_name','company_code','size','calculation_type','pricing_basis','description','has_paper_rate','paper_rate','has_double_side_rate','inventory_item_id','is_physical_product','slabs','extras','links','extraInv'];
                     for (const f of fields) {
                         if (req.body[f] !== undefined) {
                             proposedData[f] = (f === 'slabs' || f === 'extras' || f === 'links' || f === 'extraInv') && typeof req.body[f] === 'string' ? JSON.parse(req.body[f]) : req.body[f];
@@ -1877,6 +1887,9 @@ module.exports = (upload, removeUploadFile) => {
                             ]
                         );
                         const newProdId = prodResult.insertId;
+                        if (proposed.pricing_basis && ['per_piece', 'batch_total'].includes(proposed.pricing_basis)) {
+                            await connection.query('UPDATE sarga_products SET pricing_basis = ? WHERE id = ?', [proposed.pricing_basis, newProdId]);
+                        }
 
                         // 3. Bulk insert slabs
                         if (Array.isArray(proposed.slabs) && proposed.slabs.length > 0) {
@@ -1965,7 +1978,7 @@ module.exports = (upload, removeUploadFile) => {
                         }
 
                         // Map fields to update
-                        const upFields = ['subcategory_id','name','product_code','company_name','company_code','size','calculation_type','description','image_url','has_paper_rate','paper_rate','has_double_side_rate','inventory_item_id','is_physical_product'];
+                        const upFields = ['subcategory_id','name','product_code','company_name','company_code','size','calculation_type','pricing_basis','description','image_url','has_paper_rate','paper_rate','has_double_side_rate','inventory_item_id','is_physical_product'];
                         const updateValues = [];
                         const setParts = [];
                         for (const f of upFields) {

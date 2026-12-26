@@ -86,6 +86,7 @@ describe('calculateProductPrice', () => {
     const result = calculateProductPrice({
       product: {
         calculation_type: 'Slab',
+        pricing_basis: 'per_piece',
         has_double_side_rate: true,
         slabs: [
           { min_qty: 100, base_value: 500, double_side_unit_rate: 7 },
@@ -96,6 +97,46 @@ describe('calculateProductPrice', () => {
     });
 
     expect(result.total_amount).toBe(700);
+  });
+
+  it('keeps double-sided batch prices as a whole-batch total', () => {
+    const result = calculateProductPrice({
+      product: {
+        calculation_type: 'Slab', pricing_basis: 'batch_total',
+        slabs: [{ min_qty: 100, base_value: 500, double_side_unit_rate: 700 }],
+      }, quantity: 100, isDoubleSide: true,
+    });
+    expect(result.total_amount).toBe(700);
+  });
+
+  it('uses an explicit per-piece photocopy slab rate', () => {
+    const result = calculateProductPrice({
+      product: {
+        calculation_type: 'Slab', pricing_basis: 'per_piece',
+        slabs: [{ min_qty: 1, base_value: 3, double_side_unit_rate: 5 },
+          { min_qty: 100, base_value: 1, double_side_unit_rate: 2 }],
+      }, quantity: 100, isDoubleSide: true,
+    });
+    expect(result.total_amount).toBe(200);
+  });
+
+  it('uses the photocopy base value as a per-piece single-sided price', () => {
+    const result = calculateProductPrice({
+      product: { calculation_type: 'Slab', pricing_basis: 'per_piece',
+        slabs: [{ min_qty: 1, base_value: 3, unit_rate: 9 }, { min_qty: 100, base_value: 1, unit_rate: 9 }] },
+      quantity: 100,
+    });
+    expect(result.total_amount).toBe(100);
+  });
+
+  it('honours an explicit batch basis even if a unit rate exists', () => {
+    const result = calculateProductPrice({
+      product: { calculation_type: 'Slab', pricing_basis: 'batch_total',
+        slabs: [{ min_qty: 700, base_value: 3100, unit_rate: 10 },
+          { min_qty: 800, base_value: 3300, unit_rate: 10 }] },
+      quantity: 750,
+    });
+    expect(result.total_amount).toBe(3200);
   });
 
   it('handles paper rate add-on', () => {
