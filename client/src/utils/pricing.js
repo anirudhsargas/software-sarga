@@ -192,3 +192,33 @@ export const calculateProductPrice = ({
       paperRateOverride !== undefined ? Number(paperRateOverride) : currentPaperRate
   };
 };
+
+/**
+ * Switch slabs between per-piece tiers (Range) and batch totals (Slab), keeping
+ * the rates exactly as typed. Slab rates live in base_value, Range rates in unit_rate.
+ */
+export const convertSlabs = (slabs, toType) => {
+  const sorted = [...(slabs || [])].sort((a, b) => Number(a.min_qty) - Number(b.min_qty));
+  if (toType === 'Range') {
+    return sorted.map((s, i) => ({
+      ...s,
+      max_qty: sorted[i + 1] ? Number(sorted[i + 1].min_qty) - 1 : '',
+      unit_rate: Number(s.base_value) > 0 ? Number(s.base_value) : Number(s.unit_rate) || 0,
+      base_value: 0,
+    }));
+  }
+  return sorted.map((s) => ({
+    ...s,
+    max_qty: null,
+    base_value: Number(s.unit_rate) > 0 ? Number(s.unit_rate) : Number(s.base_value) || 0,
+    unit_rate: 0,
+  }));
+};
+
+/** A Slab product with a per-piece rate that the Slab form does not show. */
+export const hasHiddenUnitRate = (type, slabs) =>
+  type === 'Slab' && (slabs || []).some((s) => Number(s.unit_rate) > 0);
+
+/** Slab products are batch totals: drop any hidden per-piece rate when saving. */
+export const cleanSlabsForSave = (type, slabs) =>
+  type === 'Slab' ? (slabs || []).map((s) => ({ ...s, unit_rate: 0 })) : slabs;

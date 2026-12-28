@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateProductPrice } from '../pricing';
+import { calculateProductPrice, convertSlabs, hasHiddenUnitRate, cleanSlabsForSave } from '../pricing';
 
 describe('calculateProductPrice', () => {
   it('returns null for null product', () => {
@@ -82,13 +82,13 @@ describe('calculateProductPrice', () => {
     expect(result.total_amount).toBe(0);
   });
 
-  it('handles double-side add-on for Slab type', () => {
+  it('uses the double-side rate as the batch total for Slab type', () => {
     const result = calculateProductPrice({
       product: {
         calculation_type: 'Slab',
         has_double_side_rate: true,
         slabs: [
-          { min_qty: 100, base_value: 500, double_side_unit_rate: 7 },
+          { min_qty: 100, base_value: 500, double_side_unit_rate: 700 },
         ],
       },
       quantity: 100,
@@ -367,5 +367,38 @@ describe('calculateProductPrice', () => {
 
     // offset_unit_rate is 0 → keep base_value (500)
     expect(result.total_amount).toBe(500);
+  });
+});
+
+describe('per piece / batch total switch', () => {
+  const photocopy = [
+    { min_qty: 1, max_qty: null, base_value: 3, unit_rate: 0, offset_unit_rate: 2, double_side_unit_rate: 5 },
+    { min_qty: 25, max_qty: null, base_value: 2, unit_rate: 0, offset_unit_rate: 1.5, double_side_unit_rate: 4 },
+    { min_qty: 100, max_qty: null, base_value: 1, unit_rate: 0, offset_unit_rate: 1, double_side_unit_rate: 2 },
+  ];
+  const price = (type, slabs, quantity, opts = {}) =>
+    calculateProductPrice({ product: { calculation_type: type, slabs }, quantity, ...opts }).total_amount;
+
+  it('charges per piece after switching from batch total, keeping every rate', () => {
+    const slabs = convertSlabs(photocopy, 'Range');
+    expect(slabs.map((s) => [s.min_qty, s.max_qty, s.unit_rate])).toEqual([[1, 24, 3], [25, 99, 2], [100, '', 1]]);
+    expect(price('Range', slabs, 24)).toBe(72);
+    expect(price('Range', slabs, 25)).toBe(50);
+    expect(price('Range', slabs, 100)).toBe(100);
+    expect(price('Range', slabs, 100, { isDoubleSide: true })).toBe(200);
+    expect(price('Range', slabs, 100, { isOffset: true })).toBe(100);
+  });
+
+  it('switches back to batch total without losing rates', () => {
+    expect(convertSlabs(convertSlabs(photocopy, 'Range'), 'Slab')).toEqual(photocopy);
+  });
+
+  it('detects and removes a hidden per-piece rate on batch products', () => {
+    const slabs = [{ min_qty: 100, base_value: 900, unit_rate: 9 }, { min_qty: 200, base_value: 1200, unit_rate: 0 }];
+    expect(hasHiddenUnitRate('Slab', slabs)).toBe(true);
+    const cleaned = cleanSlabsForSave('Slab', slabs);
+    expect(hasHiddenUnitRate('Slab', cleaned)).toBe(false);
+    expect(price('Slab', cleaned, 200)).toBe(1200);
+    expect(cleanSlabsForSave('Range', slabs)).toBe(slabs);
   });
 });

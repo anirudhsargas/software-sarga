@@ -474,3 +474,24 @@
     gap: var(--space-12) !important;
   }
 }
+
+/* "The price I enter is: Per piece / Batch total" */
+.product-price-basis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 8px;
+}
+
+.product-price-basis__options {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.product-price-basis__warning {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--error);
+}

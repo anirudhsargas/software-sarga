@@ -31,6 +31,7 @@ import ImageCropModal from '../components/ImageCropModal';
 import VendorModal from '../components/VendorModal';
 import CatalogueModal from '../components/CatalogueModal';
 import PageContainer from '../components/ui/PageContainer';
+import { calculateProductPrice, convertSlabs, hasHiddenUnitRate, cleanSlabsForSave } from '../utils/pricing';
 
 const getProductDisplayPrice = (prod) => {
     if (!prod) return null;
@@ -859,7 +860,7 @@ const ProductLibrary = () => {
             formData.append('has_paper_rate', newProduct.has_paper_rate);
             formData.append('paper_rate', newProduct.paper_rate);
             formData.append('has_double_side_rate', newProduct.has_double_side_rate);
-            formData.append('slabs', JSON.stringify(newProduct.slabs));
+            formData.append('slabs', JSON.stringify(cleanSlabsForSave(newProduct.calculation_type, newProduct.slabs)));
             formData.append('extras', JSON.stringify(newProduct.extras));
             // Ensure links have a name (fallback to URL) so backend will persist them
             const linksPayload = (newProduct.links || []).map(l => ({ name: (l.name || l.url || '').trim(), url: (l.url || '').trim() }));
@@ -1208,7 +1209,8 @@ const ProductLibrary = () => {
                 isManualCompanyCode: !!prod.company_code,
                 extraInv: prod.extraInv || { hsn: '', quantity: '', unit: 'pcs', gst_rate: '0', cost_price: '', vendor_name: '' }
             };
-            if (prod.extraInv?.sell_price && (productData.slabs[0]?.unit_rate === 0 || productData.slabs[0]?.unit_rate === '')) {
+            // Slab products are batch totals, so never copy a per-piece sell price into them.
+            if (prod.calculation_type !== 'Slab' && prod.extraInv?.sell_price && (productData.slabs[0]?.unit_rate === 0 || productData.slabs[0]?.unit_rate === '')) {
                 productData.slabs[0].unit_rate = Number(prod.extraInv.sell_price);
             }
             setOriginalProduct(JSON.parse(JSON.stringify(productData)));
@@ -1443,6 +1445,62 @@ const ProductLibrary = () => {
             console.error("Duplicate error:", err);
             toast.error('Error duplicating product');
         }
+    };
+
+    // Slab <-> Range keeps the typed rates; any other switch starts with a blank row.
+    const changeCalcType = (type) => {
+        const from = newProduct.calculation_type;
+        if (type === from) return;
+        const keepRates = ['Slab', 'Range'].includes(from) && ['Slab', 'Range'].includes(type);
+        const blank = { base_value: 0, unit_rate: 0, offset_unit_rate: 0, double_side_unit_rate: 0 };
+        setNewProduct({
+            ...newProduct,
+            calculation_type: type,
+            slabs: keepRates
+                ? convertSlabs(newProduct.slabs, type)
+                : [type === 'Range' ? { min_qty: 0, max_qty: '', ...blank } : { min_qty: 1, max_qty: null, ...blank }]
+        });
+    };
+
+    const renderPriceBasis = () => {
+        const { calculation_type: type, slabs } = newProduct;
+        const isBatch = type === 'Slab';
+        const firstMin = Number(slabs?.[0]?.min_qty) || 0;
+        const exampleQty = isBatch && firstMin > 1 ? firstMin : 100;
+        const example = calculateProductPrice({
+            product: { calculation_type: type, slabs: cleanSlabsForSave(type, slabs) },
+            quantity: exampleQty
+        });
+        return (
+            <div className="product-price-basis">
+                <span className="label mb-0" id="price-basis-label">The price I enter is</span>
+                <div className="product-price-basis__options" role="group" aria-labelledby="price-basis-label">
+                    <button
+                        type="button"
+                        className={`btn btn-sm ${isBatch ? 'btn-secondary' : 'btn-primary'}`}
+                        aria-pressed={!isBatch}
+                        onClick={() => isBatch && changeCalcType('Range')}
+                    >Per piece</button>
+                    <button
+                        type="button"
+                        className={`btn btn-sm ${isBatch ? 'btn-primary' : 'btn-secondary'}`}
+                        aria-pressed={isBatch}
+                        onClick={() => changeCalcType('Slab')}
+                    >Batch total</button>
+                </div>
+                {example?.total_amount > 0 && (
+                    <span className="text-sm" aria-live="polite">
+                        Example: {exampleQty} pieces = <strong>₹{example.total_amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong>
+                    </span>
+                )}
+                {hasHiddenUnitRate(type, slabs) && (
+                    <p className="product-price-basis__warning" role="alert">
+                        This product also has an old per-piece rate saved, so billing currently charges it per piece.
+                        Choose Per piece or Batch total, check the rates, then save.
+                    </p>
+                )}
+            </div>
+        );
     };
 
     const addSlab = () => {
@@ -2618,11 +2676,11 @@ onClick={() => { setProductSearch(''); setFilterVendor('all'); setFilterCalcType
                                         className="input-field"
                                         style={{ background: 'var(--bg)', border: 'none', fontWeight: 600 }}
                                         value={newProduct.calculation_type}
-                                        onChange={e => setNewProduct({ ...newProduct, calculation_type: e.target.value, slabs: e.target.value === 'Range' ? [{ min_qty: 0, max_qty: '', base_value: 0, unit_rate: 0, offset_unit_rate: 0, double_side_unit_rate: 0 }] : [{ min_qty: 1, max_qty: null, base_value: 0, unit_rate: 0, offset_unit_rate: 0, double_side_unit_rate: 0 }] })}
+                                        onChange={e => changeCalcType(e.target.value)}
                                     >
-                                        <option value="Normal">Normal</option>
-                                        <option value="Range">Range</option>
-                                        <option value="Slab">Slab</option>
+                                        <option value="Normal">Normal (per piece)</option>
+                                        <option value="Range">Range (per piece)</option>
+                                        <option value="Slab">Slab (batch total)</option>
                                     </select>
                                 </div>
                             </div>
@@ -3063,19 +3121,11 @@ onClick={() => { setProductSearch(''); setFilterVendor('all'); setFilterCalcType
                                             className="input-field"
                                             style={{ fontWeight: 600 }}
                                             value={newProduct.calculation_type}
-                                            onChange={e => setNewProduct({
-                                                ...newProduct,
-                                                calculation_type: e.target.value,
-                                                // Bug 4 fix: reset slabs when switching type so stale slab
-                                                // data from a different calculation type is never saved.
-                                                slabs: e.target.value === 'Range'
-                                                    ? [{ min_qty: 0, max_qty: '', base_value: 0, unit_rate: 0, offset_unit_rate: 0, double_side_unit_rate: 0 }]
-                                                    : [{ min_qty: 1, max_qty: null, base_value: 0, unit_rate: 0, offset_unit_rate: 0, double_side_unit_rate: 0 }]
-                                            })}
+                                            onChange={e => changeCalcType(e.target.value)}
                                         >
-                                            <option value="Normal">Fixed Unit Rate (Qty × Rate)</option>
-                                            <option value="Slab">Interpolated Slab (Gradual Transition)</option>
-                                            <option value="Range">Quantity Range (Tiered Pricing)</option>
+                                            <option value="Normal">Fixed Rate: per piece (Qty × Rate)</option>
+                                            <option value="Slab">Slab: total for the batch</option>
+                                            <option value="Range">Quantity Range: per piece, by quantity</option>
                                         </select>
                                     </div>
 
@@ -3120,6 +3170,7 @@ onClick={() => { setProductSearch(''); setFilterVendor('all'); setFilterCalcType
                             )}
 
                             <div className="stack-sm">
+                                {renderPriceBasis()}
                                 <div className="row space-between items-center gap-md">
                                     <label className="label mb-0">Pricing Rules</label>
                                     {isPrivileged && newProduct.calculation_type !== 'Normal' && (
@@ -3192,7 +3243,7 @@ onClick={() => { setProductSearch(''); setFilterVendor('all'); setFilterCalcType
                                         <div className="row gap-xs px-4 pb-12 text-xs muted font-bold uppercase" style={{ borderBottom: '1px solid var(--border)', letterSpacing: '0.05em', minWidth: 480 }}>
                                             <div style={{ width: 80, flexShrink: 0 }}>Min Qty</div>
                                             {newProduct.calculation_type === 'Range' && <div style={{ width: 80, flexShrink: 0 }}>Max Qty</div>}
-                                            {newProduct.calculation_type === 'Slab' && <div style={{ width: 100, flexShrink: 0 }}>Base Value (₹)</div>}
+                                            {newProduct.calculation_type === 'Slab' && <div style={{ width: 100, flexShrink: 0 }}>Batch Total (₹)</div>}
                                             {newProduct.calculation_type === 'Slab' && <div style={{ width: 100, flexShrink: 0 }}>Offset Rate (₹)</div>}
                                             {newProduct.calculation_type === 'Slab' && newProduct.has_double_side_rate && <div style={{ width: 105, flexShrink: 0 }}>Double Side (₹)</div>}
                                             {newProduct.calculation_type === 'Range' && <div style={{ minWidth: 85, flex: 1 }}>Retail Rate (₹)</div>}
@@ -3259,7 +3310,7 @@ onClick={() => { setProductSearch(''); setFilterVendor('all'); setFilterCalcType
                                                         <div style={{ width: 100, flexShrink: 0 }}>
                                                             <input
                                                                 type="number" className="input-field text-sm" style={{ width: '100%' }}
-                                                                placeholder="Base Value"
+                                                                placeholder="Batch Total"
                                                                 step="any"
                                                                 value={slab.base_value !== undefined ? slab.base_value : ''}
                                                                 data-slab-row={idx}

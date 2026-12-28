@@ -2203,7 +2203,8 @@ module.exports = (upload, removeUploadFile) => {
             ]);
 
             // Backward compat: map old extra_inv.sell_price to first slab's unit_rate
-            if (product.extra_inv && slabs.length > 0 && (!slabs[0].unit_rate || Number(slabs[0].unit_rate) === 0)) {
+            // (not for Slab products: their prices are batch totals, not per piece)
+            if (product.calculation_type !== 'Slab' && product.extra_inv && slabs.length > 0 && (!slabs[0].unit_rate || Number(slabs[0].unit_rate) === 0)) {
                 const oldExtra = typeof product.extra_inv === 'string' ? JSON.parse(product.extra_inv) : product.extra_inv;
                 if (oldExtra.sell_price) {
                     slabs[0].unit_rate = Number(oldExtra.sell_price);
@@ -2315,4 +2316,3 @@ module.exports = (upload, removeUploadFile) => {
 
     return router;
 };
-
