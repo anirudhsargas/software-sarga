@@ -148,6 +148,12 @@ const StatCard = ({ label, value, icon: _Icon, color, subValue }) => (
 
 import { useOptimistic } from '../hooks/useOptimistic';
 
+// Sections hidden on the Job page for now (code kept). Set to true to show again.
+const SHOW_PAPER_CONSUMPTION = false;
+const SHOW_ACTIVITY_LOGS = false;
+const SHOW_DESIGN_FILES = false;
+const SHOW_SIDEBAR = SHOW_ACTIVITY_LOGS || SHOW_DESIGN_FILES;
+
 const ROLES_CAN_ASSIGN = ['Admin', 'Front Office'];
 const FINANCIALS_ROLES = ['Admin', 'Accountant', 'Front Office', 'front office'];
 
@@ -1040,7 +1046,7 @@ const JobDetail = () => {
                 )}
             </div>
 
-            <div className="job-detail-main-grid">
+            <div className={`job-detail-main-grid${SHOW_SIDEBAR ? '' : ' job-detail-main-grid--full'}`}>
                 <div className="stack-lg">
                     {/* Main Info */}
                     <Section title="Order Overview" icon={FileText}>
@@ -1235,6 +1241,7 @@ const JobDetail = () => {
                     )}
 
                     {/* Paper Consumption Tracking */}
+                    {SHOW_PAPER_CONSUMPTION && (
                     <Section title="Paper Consumption" icon={Layers}>
                         {(() => {
                             const req = Number(paperSummary.required_sheets) || 0;
@@ -1343,6 +1350,7 @@ const JobDetail = () => {
                             );
                         })()}
                     </Section>
+                    )}
 
                     {/* ─── Proof Approval Workflow ─── */}
                     <Section title={`Proof Approval${proofs.length ? ` (${proofs.length})` : ''}`} icon={Eye}>
@@ -1493,7 +1501,9 @@ const JobDetail = () => {
                 </div>
 
                 {/* Sidebar: Timeline */}
+                {SHOW_SIDEBAR && (
                 <div className="stack-md">
+                    {SHOW_ACTIVITY_LOGS && (
                     <Section title="Activity Logs" icon={Activity}>
                         <div className="activity-timeline">
                             <div className="activity-timeline-line" />
@@ -1509,8 +1519,10 @@ const JobDetail = () => {
                             </div>
                         </div>
                     </Section>
+                    )}
 
                     {/* Job Designs — with upload */}
+                    {SHOW_DESIGN_FILES && (
                     <Section title={`Design Files${jobDesigns.length ? ` (${jobDesigns.length})` : ''}`} icon={Image}>
                         {/* Hidden file input */}
                         <input type="file" ref={designFileRef} onChange={handleDesignUpload} multiple accept=".jpg,.jpeg,.png,.webp,.gif,.svg,.pdf,.ai,.eps,.psd,.cdr,.indd,.tiff,.tif,.bmp,.zip,.rar" className="hidden-input" />
@@ -1557,7 +1569,9 @@ const JobDetail = () => {
                             </div>
                         )}
                     </Section>
+                    )}
                 </div>
+                )}
             </div>
 
             {/* Record Payment Modal */}

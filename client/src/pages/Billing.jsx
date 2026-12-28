@@ -1295,7 +1295,9 @@ const Billing = () => {
     setSaving(true);
     try {
       let customerId = existingCustomer?.id;
-      if (!customerId && form.name) {
+      // A customer record needs a mobile number. Walk-ins (and anyone billed without
+      // a phone) are saved on the invoice by name only, with no customer record.
+      if (!customerId && form.name.trim() && form.mobile) {
         const custPayload = { name: form.name, mobile: form.mobile || null, type: isWalkIn ? 'Walk-in' : (form.type || 'Retail'), email: form.email || null, address: form.address || null, gst: form.gst || null };
         const customer = await localDb.createCustomer(custPayload);
         customerId = customer.id;
@@ -3513,45 +3515,44 @@ const Billing = () => {
                   border: '1px solid var(--border)',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between'
+                  justifyContent: 'space-between',
+                  gap: 12
                 }}
               >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>
-                    {duplicateItemModal.product?.name || duplicateItemModal.product?.title || 'Selected Item'}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    Current quantity in bill: <strong>{duplicateItemModal.existingLine?.quantity || 1}</strong>
-                  </div>
-                </div>
-                <span className="badge badge-warning" style={{ fontSize: 11 }}>In Bill</span>
+                {(() => {
+                  // Read the live line so − / + show the current quantity.
+                  const dupLine = orderLines.find(l => l.id === duplicateItemModal.existingLine?.id) || duplicateItemModal.existingLine;
+                  const dupQty = Number(dupLine?.quantity) || 1;
+                  return (
+                    <>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text-primary)' }}>
+                          {duplicateItemModal.product?.name || duplicateItemModal.product?.title || 'Selected Item'}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                          Quantity in bill
+                        </div>
+                      </div>
+                      <div className="billing-dup-stepper">
+                        <button
+                          type="button"
+                          onClick={() => updateLine(dupLine.id, 'quantity', Math.max(1, dupQty - 1))}
+                          disabled={dupQty <= 1}
+                          aria-label="Decrease quantity"
+                        ><Minus size={14} aria-hidden="true" /></button>
+                        <span aria-live="polite">{dupQty}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateLine(dupLine.id, 'quantity', dupQty + 1)}
+                          aria-label="Increase quantity"
+                        ><Plus size={14} aria-hidden="true" /></button>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 6 }}>
-                <button
-                  className="btn btn-primary"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                    padding: '11px 16px',
-                    fontSize: 14,
-                    fontWeight: 600,
-                    width: '100%',
-                    borderRadius: 8
-                  }}
-                  onClick={() => {
-                    const lineToUpdate = duplicateItemModal.existingLine;
-                    const newQty = (Number(lineToUpdate.quantity) || 0) + (duplicateItemModal.qty || 1);
-                    updateLine(lineToUpdate.id, 'quantity', newQty);
-                    toast.success(`Updated quantity to ${newQty}`);
-                    setDuplicateItemModal(null);
-                  }}
-                >
-                  <Plus size={16} /> Increase Quantity (+{duplicateItemModal.qty || 1})
-                </button>
-
                 <button
                   className="btn btn-secondary"
                   style={{
@@ -3600,6 +3601,29 @@ const Billing = () => {
                   }}
                 >
                   <CreditCard size={16} /> Proceed to Payment
+                </button>
+
+                <button
+                  className="btn btn-outline text-error"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 8,
+                    padding: '11px 16px',
+                    fontSize: 14,
+                    fontWeight: 600,
+                    width: '100%',
+                    borderRadius: 8,
+                    borderColor: 'var(--error)'
+                  }}
+                  onClick={() => {
+                    const lineToRemove = orderLines.find(l => l.id === duplicateItemModal.existingLine?.id) || duplicateItemModal.existingLine;
+                    setDuplicateItemModal(null);
+                    if (lineToRemove) handleRemoveWithUndo(lineToRemove);
+                  }}
+                >
+                  <Trash2 size={16} /> Remove This Item
                 </button>
               </div>
 

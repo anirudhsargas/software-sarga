@@ -305,6 +305,11 @@
     gap: var(--space-16);
 }
 
+/* No right-hand column (its sections are hidden): use the full width */
+.job-detail-main-grid--full {
+    grid-template-columns: minmax(0, 1fr);
+}
+
 .job-detail-info-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);

@@ -616,10 +616,33 @@ const FrontOffice = () => {
   };
 
   const { stats } = data || {};
-  const activeQueueJobs = useMemo(
-    () => (activeJobs || []).filter(job => !['Completed', 'Delivered', 'Cancelled'].includes(job.status)),
-    [activeJobs]
-  );
+  const activeQueueJobs = useMemo(() => {
+    const list = (activeJobs || []).filter(job => !['Completed', 'Delivered', 'Cancelled'].includes(job.status));
+    // Keep jobs from the same invoice next to each other (at the position of the first one).
+    const groups = new Map();
+    const order = [];
+    list.forEach(job => {
+      const key = job.payment_id && job.invoice_item_count > 1 ? `inv-${job.payment_id}` : `job-${job.id}`;
+      if (!groups.has(key)) { groups.set(key, []); order.push(key); }
+      groups.get(key).push(job);
+    });
+    return order.flatMap(key => groups.get(key));
+  }, [activeJobs]);
+
+  // One colour per multi-item invoice, handed out in list order so neighbouring
+  // invoices never share a colour (8 colours, then it cycles).
+  const INVOICE_COLORS = ['#2563eb', '#db2777', '#059669', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#65a30d'];
+  const invoiceColorMap = useMemo(() => {
+    const map = new Map();
+    activeQueueJobs.forEach(job => {
+      if (job.payment_id && job.invoice_item_count > 1 && !map.has(job.payment_id)) {
+        map.set(job.payment_id, INVOICE_COLORS[map.size % INVOICE_COLORS.length]);
+      }
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeQueueJobs]);
+  const invoiceColor = (paymentId) => invoiceColorMap.get(paymentId) || INVOICE_COLORS[0];
 
   if (error && !data) {
     return <ServerError onRetry={() => loadDashboard()} message={error} />;
@@ -976,16 +999,28 @@ const FrontOffice = () => {
                           const balance = Number(job.balance_amount ?? job.balance ?? 0);
                           const progress = getProgressPercent(job);
                           const priority = getPriorityBadge(job);
+                          const multiItemInvoice = job.payment_id && job.invoice_item_count > 1;
+                          const invColor = multiItemInvoice ? invoiceColor(job.payment_id) : null;
                           return (
                             <tr
                               key={job.id}
                               className={`${overdue ? 'fo-row--overdue' : dueToday ? 'fo-row--due-today' : ''}`}
                               onClick={() => navigate(`/dashboard/jobs/${job.id}`)}
                             >
-                              <td>
+                              <td style={invColor ? { boxShadow: `inset 3px 0 0 ${invColor}` } : undefined}>
                                 <div className="fo-job-cell">
                                   <span className="fo-job-number">{job.job_number || job.id?.slice(0, 8)}</span>
                                   <span className="fo-job-name">{job.job_name || job.description || ''}</span>
+                                  {multiItemInvoice && (
+                                    <span
+                                      className="fo-invoice-chip"
+                                      style={{ color: invColor, borderColor: invColor }}
+                                      title={`Same invoice: ${job.invoice_item_count} items in ${job.invoice_number || 'this bill'}`}
+                                    >
+                                      <Receipt size={10} aria-hidden="true" />
+                                      {job.invoice_number || 'Same bill'} · {job.invoice_item_count} items
+                                    </span>
+                                  )}
                                 </div>
                               </td>
                               <td>

@@ -769,6 +769,23 @@ button.fo-kpi,
   text-overflow: ellipsis;
 }
 
+/* Marks jobs that were billed together on one invoice */
+.fo-invoice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0 6px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
 .fo-customer-cell {
   display: flex;
   flex-direction: column;

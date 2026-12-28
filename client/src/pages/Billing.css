@@ -616,6 +616,43 @@
   font-weight: 700;
 }
 
+/* "Item Already Added" popup: − qty + beside the item name */
+.billing-dup-stepper {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-2, #fff);
+}
+.billing-dup-stepper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.billing-dup-stepper button:hover:not(:disabled) {
+  background: rgba(99, 102, 241, 0.12);
+}
+.billing-dup-stepper button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.billing-dup-stepper span {
+  min-width: 34px;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .billing-catalog-item__view {
   position: absolute;
   top: 3px;

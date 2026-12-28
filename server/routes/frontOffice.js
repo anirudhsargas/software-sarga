@@ -347,7 +347,12 @@ router.get('/front-office/active-jobs', authenticateToken, authorizeRoles('Admin
             `SELECT j.id, j.job_number, j.job_name, j.total_amount, j.advance_paid, j.balance_amount,
                     j.status, j.payment_status, j.delivery_date, j.created_at, j.quantity, j.category,
                     COALESCE(pc.name, j.category) as category_name,
-                    COALESCE(c.name, 'Walk-in') as customer_name, c.mobile as customer_mobile
+                    COALESCE(c.name, 'Walk-in') as customer_name, c.mobile as customer_mobile,
+                    j.payment_id,
+                    (SELECT i.invoice_number FROM sarga_invoices i
+                      WHERE i.payment_id = j.payment_id ORDER BY i.id DESC LIMIT 1) as invoice_number,
+                    (SELECT COUNT(*) FROM sarga_jobs j2
+                      WHERE j2.payment_id = j.payment_id AND j2.status != 'Cancelled') as invoice_item_count
              FROM sarga_jobs j
              LEFT JOIN sarga_product_categories pc ON pc.id = j.category
              LEFT JOIN sarga_customers c ON j.customer_id = c.id
@@ -355,7 +360,7 @@ router.get('/front-office/active-jobs', authenticateToken, authorizeRoles('Admin
              ORDER BY CASE j.status WHEN 'Processing' THEN 1 WHEN 'Designing' THEN 2 WHEN 'Printing' THEN 3 WHEN 'Pending' THEN 4 ELSE 5 END, j.delivery_date ASC, j.created_at DESC
              LIMIT ? OFFSET ?`, [...branchParams, limit, offset]
         );
-        res.json(response(jobs.map(j => ({ ...j, total_amount: Number(j.total_amount), advance_paid: Number(j.advance_paid), balance: Number(j.balance_amount) })), total));
+        res.json(response(jobs.map(j => ({ ...j, total_amount: Number(j.total_amount), advance_paid: Number(j.advance_paid), balance: Number(j.balance_amount), invoice_item_count: Number(j.invoice_item_count || 0) })), total));
     } catch (err) {
         console.error('Active jobs error:', err);
         res.status(500).json({ message: 'Failed to load active jobs' });
