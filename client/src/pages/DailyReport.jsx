@@ -49,6 +49,15 @@ const normalizeReportDate = (value) => {
     }
 };
 
+// Amount still owed on an entry (0 when fully paid)
+const getEntryCredit = (entry) => {
+    if (entry.type === 'expense') return 0;
+    if (entry.balance_due != null) return Number(entry.balance_due) || 0;
+    const total = Number(entry.total || 0);
+    const paid = Number(entry.cash_amount || 0) + Number(entry.upi_amount || 0);
+    return total > 0 && paid === 0 ? total : 0;
+};
+
 const toPendingEntry = (bill, tab) => {
     const lines = Array.isArray(bill.orderLines || bill.order_lines) ? (bill.orderLines || bill.order_lines) : [];
     const method = bill.paymentMethod || bill.payment_method || 'Cash';
@@ -81,6 +90,8 @@ const toPendingEntry = (bill, tab) => {
         cash_amount: cashIn,
         upi_amount: upiIn,
         total: advPaid,
+        bill_total: Number(bill.total_amount ?? bill.totalAmount) || advPaid,
+        balance_due: Math.max((Number(bill.total_amount ?? bill.totalAmount) || 0) - advPaid, 0),
         time: bill.createdAt || bill.created_at || bill.paymentDate || bill.payment_date,
         waste_prints: wastePrints,
         proof_prints: proofPrints,
@@ -285,6 +296,7 @@ const DailyReport = () => {
                     countsEntry.cash_amount = 0;
                     countsEntry.upi_amount = 0;
                     countsEntry.total = 0;
+                    countsEntry.balance_due = 0;
                     countsEntry.payment_method = '';
                     countsEntry.details = (machineLines.map(l => l.product_name || l.job_name || l.description || l.name || '').filter(Boolean)).join(', ');
                     countsEntry.order_lines = machineLines.map(l => ({
@@ -750,11 +762,7 @@ const DailyReport = () => {
     // PDF Export has been moved to DailyReportPDFExport.jsx
 
     const CreditList = ({ bookKey, credits = [], liveEntries = [] }) => {
-        const derived = (liveEntries || []).filter(e => {
-            const total = Number(e.total || 0);
-            const paid = Number(e.cash_amount || 0) + Number(e.upi_amount || 0);
-            return total > 0 && paid === 0;
-        });
+        const derived = (liveEntries || []).filter(e => getEntryCredit(e) > 0);
 
         const mappedPersisted = (credits || []).map((t, i) => ({
             id: t.id || `c-${i}`,
@@ -771,7 +779,7 @@ const DailyReport = () => {
             type: 'Credit (Live)',
             customer: e.description || e.customer_name || '—',
             details: e.details || '',
-            amount: Number(e.total || 0),
+            amount: getEntryCredit(e),
             reference: e.reference || '',
             isManual: false
         }));
@@ -1530,6 +1538,11 @@ const DailyReport = () => {
                                                     </td>
                                                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right', fontWeight: 700 }} className="entry-table-total">
                                                         {isExpense ? '-' : ''}{formatCurrency(entry.total)}
+                                                        {Number(entry.balance_due || 0) > 0 && (
+                                                            <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--warning)' }}>
+                                                                Bill {formatCurrency(entry.bill_total)} · Due {formatCurrency(entry.balance_due)}
+                                                            </div>
+                                                        )}
                                                     </td>
                                                 </tr>
                                                 {hasLines && isExpanded && (() => {
@@ -2165,11 +2178,7 @@ const DailyReport = () => {
 
                 const manualIn = book ? book.credits.filter(c => c.transaction_type === 'Credit In').reduce((s, c) => s + Number(c.amount), 0) : 0;
                 const manualOut = book ? book.credits.filter(c => c.transaction_type === 'Credit Out').reduce((s, c) => s + Number(c.amount), 0) : 0;
-                const liveOut = book ? (book.live || []).filter(e => {
-                    const t = Number(e.total || 0);
-                    const p = Number(e.cash_amount || 0) + Number(e.upi_amount || 0);
-                    return t > 0 && p === 0;
-                }).reduce((s, e) => s + Number(e.total), 0) : 0;
+                const liveOut = book ? (book.live || []).reduce((s, e) => s + getEntryCredit(e), 0) : 0;
 
                 const totalOut = manualOut + liveOut;
                 const net = manualIn - totalOut;

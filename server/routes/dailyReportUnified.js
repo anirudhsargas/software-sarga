@@ -271,23 +271,18 @@ router.get('/previous-closing', auth.authenticate, auth.authorizeRoles('Admin', 
         );
 
         // Laser cash-in: exactly replicates laser-live totalCashIn logic
-        // Part A — MWE cash: manual entries + auto-synced entries whose job has payment_id
-        //   (auto-synced entries without payment_id are ignored, matching laser-live)
+        // Part A — cash from manual machine entries (billed work is counted from its payment in Part B)
         const [[laserMweCash]] = await pool.query(
             `SELECT COALESCE(SUM(mwe.cash_amount), 0) AS total_cash
              FROM sarga_machine_work_entries mwe
              JOIN sarga_daily_report_machine drm ON mwe.report_id = drm.id
              LEFT JOIN sarga_jobs j ON mwe.job_id = j.id
              WHERE LEFT(drm.report_date, 10) = ? AND drm.branch_id = ?
-               AND (
-                 (mwe.remarks IS NULL OR mwe.remarks NOT LIKE 'Auto-synced from Job%')
-                 OR (mwe.remarks LIKE 'Auto-synced from Job%' AND j.payment_id IS NOT NULL)
-               )`,
+               AND (mwe.remarks IS NULL OR mwe.remarks NOT LIKE 'Auto-synced from Job%')`,
             [previousDateStr, branchId]
         );
 
-        // Part B — Laser customer_payments NOT already represented by a bill-grouped MWE
-        //   matches laser-live: billingEntries = laserPayments.filter(!coveredPaymentIds)
+        // Part B — all payments billed into the Laser book
         const [[laserCpCash]] = await pool.query(
             `SELECT COALESCE(SUM(
                 CASE
@@ -297,17 +292,8 @@ router.get('/previous-closing', auth.authenticate, auth.authorizeRoles('Admin', 
                 END
             ), 0) AS total_cash
              FROM sarga_customer_payments
-             WHERE LEFT(payment_date, 10) = ? AND branch_id = ? AND book_type = 'Laser'
-               AND id NOT IN (
-                   SELECT DISTINCT j.payment_id
-                   FROM sarga_machine_work_entries mwe
-                   JOIN sarga_daily_report_machine drm ON mwe.report_id = drm.id
-                   JOIN sarga_jobs j ON mwe.job_id = j.id
-                   WHERE LEFT(drm.report_date, 10) = ? AND drm.branch_id = ?
-                     AND mwe.remarks LIKE 'Auto-synced from Job%'
-                     AND j.payment_id IS NOT NULL
-               )`,
-            [previousDateStr, branchId, previousDateStr, branchId]
+             WHERE LEFT(payment_date, 10) = ? AND branch_id = ? AND book_type = 'Laser'`,
+            [previousDateStr, branchId]
         );
 
         // Other opening balance for yesterday
@@ -345,7 +331,7 @@ router.get('/previous-closing', auth.authenticate, auth.authorizeRoles('Admin', 
         const otherTransferIn = prevTransfers.reduce((s, t) => s + (t.to_book_type === 'Other' ? Number(t.amount || 0) : 0), 0);
         const otherTransferOut = prevTransfers.reduce((s, t) => s + (t.from_book_type === 'Other' ? Number(t.amount || 0) : 0), 0);
 
-        // closing = opening + Part A (MWE cash) + Part B (uncovered billing CP cash) + transfers_in - transfers_out
+        // closing = opening + Part A (MWE cash) + Part B (billing CP cash) + transfers_in - transfers_out
         const laserClosing = laserOpening + Number(laserMweCash.total_cash || 0) + Number(laserCpCash.total_cash || 0) + laserTransferIn - laserTransferOut;
         const otherClosing = otherOpening + Number(otherIncome.total_cash || 0) + otherTransferIn - otherTransferOut;
 
@@ -437,52 +423,67 @@ const processPaymentLinesForBook = (cp, targetBookName, linkedJobs = []) => {
         });
     }
 
+    // Split the money actually received on this payment across its lines. Line/job figures are
+    // only used as weights: they are pre-discount, and a job's advance_paid keeps growing with
+    // later payments, so neither can be shown as what this payment brought in.
+    let cashReceived = 0, upiReceived = 0;
+    if (method === 'Both') {
+        cashReceived = rawCash;
+        upiReceived = rawUpi;
+    } else if (method === 'UPI') {
+        upiReceived = totalAdvPaid;
+    } else {
+        cashReceived = totalAdvPaid;
+    }
+    const billAmount = Number(cp.total_amount || 0) || totalAdvPaid;
+    const isInternalBill = Number(cp.is_internal || 0) === 1;
+    const balanceDue = isInternalBill ? 0 : Math.max(billAmount - totalAdvPaid, 0);
+
+    const weightTotal = lineItems.reduce((s, l) => s + (Number(l.total_amount) || 0), 0);
+    const splitAcrossLines = (amount) => {
+        let remaining = Math.round(amount * 100);
+        return lineItems.map((l, i) => {
+            const ratio = weightTotal !== 0 ? (Number(l.total_amount) || 0) / weightTotal : 1 / lineItems.length;
+            const share = i === lineItems.length - 1 ? remaining : Math.round(amount * 100 * ratio);
+            remaining -= share;
+            return share / 100;
+        });
+    };
+    const cashShares = splitAcrossLines(cashReceived);
+    const upiShares = splitAcrossLines(upiReceived);
+    const billShares = splitAcrossLines(billAmount);
+    const balanceShares = splitAcrossLines(balanceDue);
+
     const entries = [];
 
-    lineItems.forEach(line => {
+    lineItems.forEach((line, lineIndex) => {
         const lineBook = line.book_type || 'Offset';
         const lineIsBookMatch = (lineBook === targetBookName);
 
         if (!lineIsBookMatch && !isTargetMatch) return;
 
-        let cashIn = 0, upiIn = 0, totalIn = 0;
-        let transferredTo = null;
-
-        if (isTargetMatch) {
-            const ratio = payTotal > 0 ? (Number(line.total_amount) || 0) / payTotal : (1 / lineItems.length);
-            if (method === 'Both') {
-                cashIn = Math.round(rawCash * ratio * 100) / 100;
-                upiIn = Math.round(rawUpi * ratio * 100) / 100;
-            } else if (method === 'UPI') {
-                cashIn = 0;
-                upiIn = Number(line.advance_paid != null ? line.advance_paid : totalAdvPaid * ratio);
-            } else {
-                cashIn = Number(line.advance_paid != null ? line.advance_paid : totalAdvPaid * ratio);
-                upiIn = 0;
-            }
-            totalIn = cashIn + upiIn;
-        } else {
-            cashIn = 0;
-            upiIn = 0;
-            totalIn = 0;
-            transferredTo = paymentTargetBook;
-        }
+        // Money is counted only in the book the payment went into
+        const cashIn = isTargetMatch ? cashShares[lineIndex] : 0;
+        const upiIn = isTargetMatch ? upiShares[lineIndex] : 0;
 
         entries.push({
             id: `cp-${cp.id}-${line.id}`,
             payment_id: cp.id,
+            job_id: linkedJobs.length > 0 ? line.id : null,
             customer_name: cp.customer_name,
             description: cp.customer_name,
             details: line.name ? `${line.name}${!lineIsBookMatch ? ` (${lineBook} item)` : ''}` : (cp.description || ''),
             payment_method: method,
             cash_amount: cashIn,
             upi_amount: upiIn,
-            total: totalIn,
+            total: Math.round((cashIn + upiIn) * 100) / 100,
+            bill_total: billShares[lineIndex],
+            balance_due: isTargetMatch ? balanceShares[lineIndex] : 0,
             reference: cp.reference_number,
             time: cp.created_at,
             waste_prints: Number(line.waste_prints || 0),
             proof_prints: Number(line.proof_prints || 0),
-            transferred_to: transferredTo,
+            transferred_to: isTargetMatch ? null : paymentTargetBook,
             is_internal: Number(cp.is_internal || 0),
             internal_department: cp.internal_department || null,
             copies: Number(line.quantity || 0),
@@ -493,6 +494,54 @@ const processPaymentLinesForBook = (cp, targetBookName, linkedJobs = []) => {
     });
 
     return entries;
+};
+
+// Machine entries auto-created from billing are written before the payment is saved, so they
+// always say "Credit, 0". They only tell us the machine and copies; the money comes from the
+// bill's payment. Bills with no payment in this book today stay listed, without any amount.
+const attachMachineBills = async (billingEntries, machineBills, bookName) => {
+    const leftovers = [];
+    for (const [paymentId, group] of Object.entries(machineBills)) {
+        const billRows = billingEntries.filter(b => Number(b.payment_id) === Number(paymentId));
+        if (billRows.length === 0) {
+            leftovers.push([paymentId, group]);
+            continue;
+        }
+        group.forEach(e => {
+            const row = billRows.find(b => b.job_id != null && Number(b.job_id) === Number(e.job_id));
+            if (!row) return;
+            row.machine_id = e.machine_id;
+            row.machine_name = e.machine_name;
+            row.copies = Number(e.copies || 0);
+        });
+    }
+    if (leftovers.length === 0) return [];
+
+    const ids = leftovers.map(([paymentId]) => paymentId);
+    const [payments] = await pool.query(
+        `SELECT id, payment_method, COALESCE(payment_target_book, book_type, 'Offset') as payment_target_book
+         FROM sarga_customer_payments WHERE id IN (${ids.map(() => '?').join(',')})`,
+        ids
+    );
+    return leftovers.map(([paymentId, group]) => {
+        const payment = payments.find(p => Number(p.id) === Number(paymentId));
+        const otherBook = payment && payment.payment_target_book !== bookName ? payment.payment_target_book : null;
+        return {
+            id: `bill-${paymentId}`,
+            machine_id: group[0].machine_id,
+            machine_name: [...new Set(group.map(e => e.machine_name))].join(', '),
+            type: 'income',
+            description: group[0].customer_name,
+            details: group.map(e => e.work_details).filter(Boolean).join(', '),
+            copies: group.reduce((s, e) => s + Number(e.copies || 0), 0),
+            payment_method: otherBook ? payment.payment_method : group[0].payment_type,
+            cash_amount: 0,
+            upi_amount: 0,
+            total: 0,
+            transferred_to: otherBook,
+            time: group[0].entry_time
+        };
+    });
 };
 
 // ==================== OFFSET TAB: LIVE DATA ====================
@@ -512,6 +561,7 @@ router.get('/offset-live', auth.authenticate, auth.authorizeRoles('Admin', 'Acco
                     COALESCE(cp.discount_percent, 0) as discount_percent,
                     COALESCE(cp.discount_amount, 0) as discount_amount,
                     cp.bill_amount,
+                    COALESCE(cp.is_internal, 0) as is_internal,
                     COALESCE(cp.payment_target_book, cp.book_type, 'Offset') as payment_target_book
              FROM sarga_customer_payments cp
              WHERE DATE(cp.payment_date) = ? AND cp.branch_id = ?
@@ -772,7 +822,7 @@ router.get('/laser-live', auth.authenticate, auth.authorizeRoles('Admin', 'Accou
 
         // 3. Get machine work entries for today
         let workEntries = [];
-        const coveredPaymentIds = new Set();
+        const machineBills = {}; // payment_id → auto-synced machine entries of that bill
         if (machineIds.length > 0) {
             const [reports] = await pool.query(
                 `SELECT drm.id as report_id, drm.machine_id
@@ -833,43 +883,15 @@ router.get('/laser-live', auth.authenticate, auth.authorizeRoles('Admin', 'Accou
                     });
                 });
 
-                // Convert grouped bill entries into single rows with order_lines
-                for (const [paymentId, group] of Object.entries(billGroups)) {
-                    coveredPaymentIds.add(Number(paymentId));
-                    const first = group[0];
-                    const totalCash = group.reduce((s, e) => s + Number(e.cash_amount || 0), 0);
-                    const totalUpi = group.reduce((s, e) => s + Number(e.upi_amount || 0), 0);
-                    const _totalAmt = group.reduce((s, e) => s + Number(e.total_amount || 0), 0);
-                    const totalCopies = group.reduce((s, e) => s + Number(e.copies || 0), 0);
-                    const machineNames = [...new Set(group.map(e => e.machine_name))].join(', ');
-
-                    workEntries.push({
-                        id: `bill-${paymentId}`,
-                        machine_id: first.machine_id,
-                        machine_name: machineNames,
-                        type: 'income',
-                        description: first.customer_name,
-                        details: group.map(e => e.work_details).filter(Boolean).join(', '),
-                        copies: totalCopies,
-                        payment_method: first.payment_type,
-                        cash_amount: totalCash,
-                        upi_amount: totalUpi,
-                        total: totalCash + totalUpi,
-                        time: first.entry_time,
-                        order_lines: group.map(e => ({
-                            name: e.work_details || 'Item',
-                            qty: Number(e.copies || 1),
-                            amount: Number(e.total_amount || 0)
-                        }))
-                    });
-                }
+                Object.assign(machineBills, billGroups);
             }
         }
 
         // Fallback: when a machine's reading has no closing count yet, show the system total
         // (sum of today's work-entry copies) instead of 0 / negative meter difference.
         const systemCopiesByMachine = {};
-        workEntries.forEach(e => {
+        const machineBillEntries = Object.values(machineBills).flat();
+        [...workEntries, ...machineBillEntries].forEach(e => {
             if (e.machine_id != null) {
                 systemCopiesByMachine[e.machine_id] = (systemCopiesByMachine[e.machine_id] || 0) + Number(e.copies || 0);
             }
@@ -923,11 +945,12 @@ router.get('/laser-live', auth.authenticate, auth.authorizeRoles('Admin', 'Accou
         }
 
         const billingEntries = [];
-        laserPayments.filter(cp => !coveredPaymentIds.has(Number(cp.id))).forEach(cp => {
+        laserPayments.forEach(cp => {
             const jobs = laserLinkedJobsMap[cp.id] || [];
             const entries = processPaymentLinesForBook(cp, 'Laser', jobs);
             entries.forEach(e => billingEntries.push(e));
         });
+        billingEntries.push(...await attachMachineBills(billingEntries, machineBills, 'Laser'));
 
         // 5. Calculate totals (machine work entries + billing entries)
         let totalCashIn = 0, totalUpiIn = 0, totalCopies = 0;
@@ -939,6 +962,7 @@ router.get('/laser-live', auth.authenticate, auth.authorizeRoles('Admin', 'Accou
             totalUpiIn += e.upi_amount;
             totalCopies += e.copies;
         });
+        machineBillEntries.forEach(e => { totalCopies += Number(e.copies || 0); });
         billingEntries.forEach(e => {
             if (!e.is_internal) {
                 totalCashIn += e.cash_amount;
@@ -1178,7 +1202,7 @@ router.get('/other-live', auth.authenticate, auth.authorizeRoles('Admin', 'Accou
 
         // 3. Get machine work entries for today
         let workEntries = [];
-        const coveredPaymentIds = new Set();
+        const machineBills = {}; // payment_id → auto-synced machine entries of that bill
         if (machineIds.length > 0) {
             const [reports] = await pool.query(
                 `SELECT drm.id as report_id, drm.machine_id
@@ -1237,40 +1261,14 @@ router.get('/other-live', auth.authenticate, auth.authorizeRoles('Admin', 'Accou
                     });
                 });
 
-                for (const [paymentId, group] of Object.entries(billGroups)) {
-                    coveredPaymentIds.add(Number(paymentId));
-                    const first = group[0];
-                    const totalCash = group.reduce((s, e) => s + Number(e.cash_amount || 0), 0);
-                    const totalUpi = group.reduce((s, e) => s + Number(e.upi_amount || 0), 0);
-                    const totalCopies = group.reduce((s, e) => s + Number(e.copies || 0), 0);
-                    const machineNames = [...new Set(group.map(e => e.machine_name))].join(', ');
-
-                    workEntries.push({
-                        id: `bill-${paymentId}`,
-                        machine_id: first.machine_id,
-                        machine_name: machineNames,
-                        type: 'income',
-                        description: first.customer_name,
-                        details: group.map(e => e.work_details).filter(Boolean).join(', '),
-                        copies: totalCopies,
-                        payment_method: first.payment_type,
-                        cash_amount: totalCash,
-                        upi_amount: totalUpi,
-                        total: totalCash + totalUpi,
-                        time: first.entry_time,
-                        order_lines: group.map(e => ({
-                            name: e.work_details || 'Item',
-                            qty: Number(e.copies || 1),
-                            amount: Number(e.total_amount || 0)
-                        }))
-                    });
-                }
+                Object.assign(machineBills, billGroups);
             }
         }
 
         // Fallback: when a machine's reading has no closing count yet, show the system total
         const systemCopiesByMachine = {};
-        workEntries.forEach(e => {
+        const machineBillEntries = Object.values(machineBills).flat();
+        [...workEntries, ...machineBillEntries].forEach(e => {
             if (e.machine_id != null) {
                 systemCopiesByMachine[e.machine_id] = (systemCopiesByMachine[e.machine_id] || 0) + Number(e.copies || 0);
             }
@@ -1363,9 +1361,10 @@ router.get('/other-live', auth.authenticate, auth.authorizeRoles('Admin', 'Accou
             totalUpiIn += e.upi_amount;
             totalCopies += e.copies;
         });
+        machineBillEntries.forEach(e => { totalCopies += Number(e.copies || 0); });
 
         const billingEntries = [];
-        otherPayments.filter(cp => !coveredPaymentIds.has(Number(cp.id))).forEach(cp => {
+        otherPayments.forEach(cp => {
             const jobs = linkedJobsByPaymentOther[cp.id] || [];
             const mapped = processPaymentLinesForBook(cp, 'Other', jobs);
             mapped.forEach(e => {
@@ -1384,6 +1383,7 @@ router.get('/other-live', auth.authenticate, auth.authorizeRoles('Admin', 'Accou
                 billingEntries.push(e);
             });
         });
+        billingEntries.push(...await attachMachineBills(billingEntries, machineBills, 'Other'));
 
         // Aggregate waste/proof from machineData (per-reading totals)
         machineData.forEach(m => {
@@ -1653,7 +1653,7 @@ router.get('/live-counts', auth.authenticate, auth.authorizeRoles('Admin', 'Acco
             [date, branchId]
         );
 
-        // 4. Laser income counts (from machine work entries, grouped by payment_id like laser-live)
+        // 4. Laser income counts (from manual machine entries; billed work is counted in 4b)
         const [[laserIncome]] = await pool.query(
             `SELECT
                 -- Count distinct bills (grouped by payment_id) + manual entries (no payment_id)
@@ -1662,7 +1662,7 @@ router.get('/live-counts', auth.authenticate, auth.authorizeRoles('Admin', 'Acco
                  JOIN sarga_daily_report_machine drm2 ON mwe.report_id = drm2.id
                  LEFT JOIN sarga_jobs j ON mwe.job_id = j.id
                                  WHERE drm2.report_date = ? AND drm2.branch_id = ?
-                                     AND NOT (mwe.remarks LIKE 'Auto-synced from Job%' AND j.payment_id IS NULL)) as count,
+                                     AND (mwe.remarks IS NULL OR mwe.remarks NOT LIKE 'Auto-synced from Job%')) as count,
                 COALESCE(SUM(mwe.total_amount), 0) as total_amount,
                 COALESCE(SUM(mwe.cash_amount), 0) as total_cash,
                 COALESCE(SUM(mwe.upi_amount), 0) as total_upi
@@ -1670,27 +1670,18 @@ router.get('/live-counts', auth.authenticate, auth.authorizeRoles('Admin', 'Acco
              JOIN sarga_daily_report_machine drm ON mwe.report_id = drm.id
                          LEFT JOIN sarga_jobs j ON mwe.job_id = j.id
                          WHERE drm.report_date = ? AND drm.branch_id = ?
-                             AND NOT (mwe.remarks LIKE 'Auto-synced from Job%' AND j.payment_id IS NULL)`,
+                             AND (mwe.remarks IS NULL OR mwe.remarks NOT LIKE 'Auto-synced from Job%')`,
             [date, branchId, date, branchId]
         );
 
         // 4b. Laser billing payments (customer_payments with book_type = 'Laser')
-        //     Only count those NOT already covered by machine work entries above
         const [[laserBilling]] = await pool.query(
             `SELECT COUNT(*) as count,
                     COALESCE(SUM(cash_amount), 0) as total_cash,
                     COALESCE(SUM(upi_amount), 0) as total_upi
              FROM sarga_customer_payments cp
-             WHERE DATE(payment_date) = ? AND branch_id = ? AND book_type = 'Laser'
-               AND id NOT IN (
-                   SELECT DISTINCT j.payment_id
-                   FROM sarga_machine_work_entries mwe
-                   JOIN sarga_daily_report_machine drm ON mwe.report_id = drm.id
-                   LEFT JOIN sarga_jobs j ON mwe.job_id = j.id
-                   WHERE drm.report_date = ? AND drm.branch_id = ?
-                     AND j.payment_id IS NOT NULL
-               )`,
-            [date, branchId, date, branchId]
+             WHERE DATE(payment_date) = ? AND branch_id = ? AND book_type = 'Laser'`,
+            [date, branchId]
         );
 
         // 5. Other income counts (from customer_payments with book_type = 'Other')

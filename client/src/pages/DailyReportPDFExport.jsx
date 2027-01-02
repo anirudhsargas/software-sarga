@@ -234,6 +234,7 @@ export default function DailyReportPDFExport({
                                 let desc = e.description || '';
                                 if (e.details && e.details !== e.description) desc += ` (${e.details})`;
                                 if (e.transferred_to) desc += ` -> Transferred to ${e.transferred_to} Book`;
+                                if (Number(e.balance_due) > 0) desc += ` [Bill: ${formatCurrency(e.bill_total)}, Due: ${formatCurrency(e.balance_due)}]`;
                                 if (e.waste_prints > 0) desc += ` [Waste:${e.waste_prints}]`;
                                 if (e.proof_prints > 0) desc += ` [Proof:${e.proof_prints}]`;
 
@@ -271,6 +272,7 @@ export default function DailyReportPDFExport({
                                 let desc = e.description || '';
                                 if (e.details && e.details !== e.description) desc += ` (${e.details})`;
                                 if (e.transferred_to) desc += ` -> Transferred to ${e.transferred_to} Book`;
+                                if (Number(e.balance_due) > 0) desc += ` [Bill: ${formatCurrency(e.bill_total)}, Due: ${formatCurrency(e.balance_due)}]`;
                                 if (e.copies > 0) desc += ` [${e.copies} copies]`;
                                 if (e.waste_prints > 0) desc += ` [Waste:${e.waste_prints}]`;
                                 if (e.proof_prints > 0) desc += ` [Proof:${e.proof_prints}]`;
@@ -305,6 +307,7 @@ export default function DailyReportPDFExport({
                                 let desc = e.description || '';
                                 if (e.details && e.details !== e.description) desc += ` (${e.details})`;
                                 if (e.transferred_to) desc += ` -> Transferred to ${e.transferred_to} Book`;
+                                if (Number(e.balance_due) > 0) desc += ` [Bill: ${formatCurrency(e.bill_total)}, Due: ${formatCurrency(e.balance_due)}]`;
 
                                 return [
                                     formatTime(e.time),
